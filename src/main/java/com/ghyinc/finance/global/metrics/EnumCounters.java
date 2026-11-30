@@ -2,6 +2,7 @@ package com.ghyinc.finance.global.metrics;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -13,9 +14,18 @@ public final class EnumCounters<E extends Enum<E> & MetricTag> {
     private final Map<E, Counter> counters;
 
     public EnumCounters(Class<E> type, MeterRegistry registry, String name, String tagKey) {
+        this(type, registry, name, tagKey, Tags.empty(), null);
+    }
+
+    public EnumCounters(Class<E> type, MeterRegistry registry, String name, String tagKey, Tags fixedTags, String description) {
         this.counters = new EnumMap<>(type);
         for(E key : type.getEnumConstants()) {
-            counters.put(key, Counter.builder(name).tag(tagKey, key.tag()).register(registry));
+            counters.put(key,
+                    Counter.builder(name)
+                            .description(description)
+                            .tags(fixedTags)
+                            .tag(tagKey, key.tag())
+                            .register(registry));
         }
     }
 

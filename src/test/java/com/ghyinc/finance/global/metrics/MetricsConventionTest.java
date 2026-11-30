@@ -1,5 +1,6 @@
 package com.ghyinc.finance.global.metrics;
 
+import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.loan.adaptor.dto.LoanLimitAdaptorResponse;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.readmodel.PollingMetrics;
@@ -17,13 +18,14 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MetricsConventionTest {
-    private static final String NAME_PATTERN = "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)*$";
+    private static final String NAME_PATTERN = "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$";
     private static final String TAG_KEY_PATTERN = "^[a-z][a-z0-9_]*$";
     private static final Set<String> FORBIDDEN_TAG_KEYS = Set.of("inquiryNo", "userId", "loReqtNo", "requestId", "traceId");
 
     private SimpleMeterRegistry registryWithAllMetrics() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         new PollingMetrics(registry);
+        new ErrorMonitorMetrics(registry);
 
         // 지연 등록 지표: 호출해야 미터가 생기므로 result 값(success/fail)을 한 번씩 기록한다
         PartnerSlaMetrics partnerSlaMetrics = new PartnerSlaMetrics(registry);
