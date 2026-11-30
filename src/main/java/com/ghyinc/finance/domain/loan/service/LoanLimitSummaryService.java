@@ -11,9 +11,9 @@ import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.domain.loan.repository.PartnerRepository;
 import com.ghyinc.finance.domain.loan.repository.ProductRepository;
+import com.ghyinc.finance.global.exception.InquiryNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,7 +32,7 @@ public class LoanLimitSummaryService {
     @Transactional(readOnly = true)
     public LoanLimitSummaryResponse getCompareLoanSummary(String inquiryNo) {
         LoanLimitInquiry inquiry = loanLimitInquiryRepository.findByInquiryNo(inquiryNo)
-                .orElseThrow(() -> new InvalidRequestException("존재하지 않는 이력조회입니다: " + inquiryNo));
+                .orElseThrow(() -> new InquiryNotFoundException(inquiryNo));
 
         List<LoanLimitProductResultResponse> results =
                 loanLimitProductResultRepository.findAllByInquiryNo(inquiry.getId());

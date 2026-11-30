@@ -9,7 +9,7 @@ import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.domain.loan.repository.PartnerRepository;
 import com.ghyinc.finance.domain.loan.repository.ProductRepository;
-import org.apache.kafka.common.errors.InvalidRequestException;
+import com.ghyinc.finance.global.exception.InquiryNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -363,7 +363,7 @@ class LoanLimitSummaryServiceTest {
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> loanLimitSummaryService.getCompareLoanSummary(INQUIRY_NO))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(InquiryNotFoundException.class)
                 .hasMessageContaining(INQUIRY_NO);
     }
 }

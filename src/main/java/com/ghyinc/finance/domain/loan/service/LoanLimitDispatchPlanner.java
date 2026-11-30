@@ -10,7 +10,6 @@ import com.ghyinc.finance.domain.loan.factory.LoanLimitStrategyFactory;
 import com.ghyinc.finance.domain.loan.strategy.LoanLimitStrategy;
 import com.ghyinc.finance.global.exception.NoAvailablePartnerException;
 import lombok.RequiredArgsConstructor;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -34,7 +33,7 @@ public class LoanLimitDispatchPlanner {
      * <p>금융사 선정은 이중 구조다: {@code getSupportedBanks()}(코드 레벨, 대출 유형별 고정)로 후보를 정하고,
      * {@code filterAvailablePartners()}로 외부 데이터 조회 실패 시 해당 금융사를 동적으로 제외한다.</p>
      *
-     * @throws InvalidRequestException 입력값 검증 실패, 지원 금융사 없음, 필터링 후 조회 가능 금융사 없음
+     * @throws NoAvailablePartnerException 입력값 검증 실패, 지원 금융사 없음, 필터링 후 조회 가능 금융사 없음
      */
     public PartnerDispatchPlan plan(LoanLimitRequest request) {
         LoanLimitStrategy strategy = strategyFactory.getStrategy(request.loanType());

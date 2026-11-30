@@ -12,6 +12,7 @@ import com.ghyinc.finance.domain.loan.enums.PartnerInquiryStatus;
 import com.ghyinc.finance.domain.loan.readmodel.InquiryReadModelEvent;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.global.event.PartnerCallbackAuditEvent;
+import com.ghyinc.finance.global.exception.NoAvailablePartnerException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.InvalidRequestException;
@@ -90,7 +91,7 @@ public class LoanLimitResultService {
     @Transactional
     public ResultResponse responseCompareLoanResult(String requestPartnerCode, JsonNode reqBody) {
         PartnerCode partnerCode = Optional.of(PartnerCode.valueOf(requestPartnerCode))
-                .orElseThrow(() -> new InvalidRequestException("유효하지 않은 partnerCode. PartnerCode: " + requestPartnerCode));
+                .orElseThrow(() -> new NoAvailablePartnerException("유효하지 않은 partnerCode. PartnerCode: " + requestPartnerCode));
 
         LoanLimitResultAdaptor adaptor = resultAdaptorFactory.getAdaptor(partnerCode);
 

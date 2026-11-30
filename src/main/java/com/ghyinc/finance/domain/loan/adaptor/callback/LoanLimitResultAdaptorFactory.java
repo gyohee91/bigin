@@ -1,8 +1,8 @@
 package com.ghyinc.finance.domain.loan.adaptor.callback;
 
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
+import com.ghyinc.finance.global.exception.NoAvailablePartnerException;
 import lombok.RequiredArgsConstructor;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -57,12 +57,12 @@ public class LoanLimitResultAdaptorFactory {
      *
      * @param partnerCode   금융사 코드
      * @return  해당 금융사 콜백을 처리하는 어댑터 구현체
-     * @throws  InvalidRequestException 지원하지 않는 금융사 코드인 경우
+     * @throws  NoAvailablePartnerException 지원하지 않는 금융사 코드인 경우
      */
     public LoanLimitResultAdaptor getAdaptor(PartnerCode partnerCode) {
         return adaptors.stream()
                 .filter(adaptor -> adaptor.supports(partnerCode))
                 .findFirst()
-                .orElseThrow(() -> new InvalidRequestException("콜백 Adaptor 없음: " + partnerCode));
+                .orElseThrow(() -> new NoAvailablePartnerException("콜백 Adaptor 없음: " + partnerCode));
     }
 }
