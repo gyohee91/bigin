@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.loan.dto.LoanLimitInquiryResponse;
 import com.ghyinc.finance.domain.loan.dto.LoanLimitRequest;
 import com.ghyinc.finance.domain.loan.dto.PartnerDispatchPlan;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
+import com.ghyinc.finance.global.exception.DuplicateInquiryException;
 import lombok.RequiredArgsConstructor;
 import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,7 +40,7 @@ public class LoanLimitInquiryCreator {
      * <p>락이 동시 요청을 막아주므로 평소엔 unique 위반이 나지 않는다. 락 만료 등으로 새어 들어온
      * 요청은 마지막 INSERT 의 {@code dedup_key} unique 제약이 최후 방어선으로 걸러낸다.</p>
      *
-     * @throws InvalidRequestException 당일 중복 조회, 조회 가능 금융사 없음, 입력값 검증 실패
+     * @throws DuplicateInquiryException 당일 중복 조회, 조회 가능 금융사 없음, 입력값 검증 실패
      */
     public LoanLimitInquiryResponse processWithRedisLock(LoanLimitRequest request, String dedupKey) {
         PartnerDispatchPlan plan = dispatchPlanner.plan(request);
@@ -95,7 +96,7 @@ public class LoanLimitInquiryCreator {
      */
     private RuntimeException translateDuplicate(String dedupKey, DataIntegrityViolationException e) {
         return loanLimitInquiryRepository.existsByDedupKey(dedupKey)
-                ? new InvalidRequestException("오늘은 이미 한도조회를 진행했습니다.")
+                ? new DuplicateInquiryException()
                 : e;    // inquiryNo 충돌 등 다른 제약 위반은 숨기지 않는다
     }
 }

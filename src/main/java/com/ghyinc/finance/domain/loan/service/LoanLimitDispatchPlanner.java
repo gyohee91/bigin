@@ -8,6 +8,7 @@ import com.ghyinc.finance.domain.loan.dto.PartnerDispatchPlan;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.factory.LoanLimitStrategyFactory;
 import com.ghyinc.finance.domain.loan.strategy.LoanLimitStrategy;
+import com.ghyinc.finance.global.exception.NoAvailablePartnerException;
 import lombok.RequiredArgsConstructor;
 import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.stereotype.Component;
@@ -49,12 +50,12 @@ public class LoanLimitDispatchPlanner {
         // DB      : 현재 활성화된 은행 (운영 팀이 배포 없이 제어)
         List<PartnerCode> activePartnerCodes = strategy.getSupportedBanks();
         if(activePartnerCodes.isEmpty())
-            throw new InvalidRequestException("현재 조회 가능한 금융사가 없습니다");
+            throw new NoAvailablePartnerException("현재 조회 가능한 금융사가 없습니다");
 
         // 외부 데이터 실패 시 진행 가능한 금융사만 필터링
         List<PartnerCode> availablePartnerCodes = strategy.filterAvailablePartners(activePartnerCodes, context);
         if(availablePartnerCodes.isEmpty()) {
-            throw new InvalidRequestException(
+            throw new NoAvailablePartnerException(
                     "현재 조회 가능한 금융사가 없습니다. " +
                             context.errors().values().stream()
                                     .map(ExternalDataError::message)

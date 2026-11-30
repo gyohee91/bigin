@@ -21,11 +21,12 @@ import com.ghyinc.finance.global.event.LoanLimitCompletedEvent;
 import com.ghyinc.finance.global.event.LoanLimitInquiryCreatedEvent;
 import com.ghyinc.finance.global.event.PartnerTransmissionAuditEvent;
 import com.ghyinc.finance.global.event.PartnerTransmissionBatchAuditEvent;
+import com.ghyinc.finance.global.exception.InquiryClaimExpiredException;
+import com.ghyinc.finance.global.exception.InquiryNotFoundException;
 import com.ghyinc.finance.global.metrics.PartnerSlaMetrics;
 import com.ghyinc.finance.global.outbox.service.OutboxEventWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,7 +83,7 @@ public class LoanLimitInquiryPersistenceService {
             LoanLimitAdaptorRequest adaptorRequest
     ) {
         LoanLimitInquiry loanLimitInquiry = loanLimitInquiryRepository.findById(id)
-                .orElseThrow(() -> new InvalidRequestException("존재하지 않는 조회 이력: " + id));
+                .orElseThrow(() -> InquiryNotFoundException.ofId(id));
 
         loanLimitInquiry.updateInquiryStatus(InquiryStatus.IN_PROGRESS);
 
@@ -138,7 +139,7 @@ public class LoanLimitInquiryPersistenceService {
     @Transactional
     public void applyResults(long id, List<LoanLimitAdaptorResponse> adaptorResponses) {
         LoanLimitInquiry loanLimitInquiry = loanLimitInquiryRepository.findById(id)
-                .orElseThrow(() -> new InvalidRequestException("존재하지 않는 조회 이력: " + id));
+                .orElseThrow(() -> InquiryNotFoundException.ofId(id));
 
         Map<PartnerCode, LoanLimitResult> resultMap = loanLimitInquiry.getResults().stream()
                 .collect(Collectors.toMap(LoanLimitResult::getPartnerCode, result -> result));
@@ -284,7 +285,7 @@ public class LoanLimitInquiryPersistenceService {
      * ① {@code transit(ACCEPTED→PENDING)} CAS 로 상태를 확정하고 ② 요청 정보를 채운 뒤
      * ③ {@link LoanLimitInquiryCreatedEvent}를 발행한다. 이후 흐름은 {@link #createLoanLimitInquiry}와 동일하다.</p>
      *
-     * @throws InvalidRequestException CAS 가 0건일 때 - 이미 다른 주체(장애 복구 배치 등)가 FAILED 로 돌린 경우
+     * @throws InquiryClaimExpiredException CAS 가 0건일 때 - 이미 다른 주체(장애 복구 배치 등)가 FAILED 로 돌린 경우
      */
     @Transactional
     public LoanLimitInquiryResponse completeInquiry(
@@ -295,7 +296,7 @@ public class LoanLimitInquiryPersistenceService {
     ) {
         // 다른 주체(장애 복구 배치 등)가 먼저 FAILED 로 돌렸다면 0건 → 중단 (이미 슬롯이 해제된 건을 되살리지 않음)
         if (loanLimitInquiryRepository.transit(inquiryNo, InquiryStatus.ACCEPTED, InquiryStatus.PENDING, LocalDateTime.now()) == 0) {
-            throw new InvalidRequestException("요청 처리 시간이 초과되었습니다. 다시 시도해 주세요.");
+            throw new InquiryClaimExpiredException();
         }
         LoanLimitInquiry inquiry = loanLimitInquiryRepository.findByInquiryNo(inquiryNo).orElseThrow();
         inquiry.applyRequest(request);

@@ -6,11 +6,10 @@ import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.domain.loan.strategy.LoanLimitStrategy;
-import com.ghyinc.finance.global.exception.LockUnavailableException;
+import com.ghyinc.finance.global.exception.*;
 import com.ghyinc.finance.global.lock.RedisLockExecutor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -102,13 +101,14 @@ public class LoanLimitService {
      *
      * @param request 한도조회 요청 DTO
      * @return 202 Accepted 응답 (inquiryNo 포함)
-     * @throws InvalidRequestException 당일 이미 조회함(dedup_key 중복), 동일 요청 처리 중(락 획득 실패),
-     *                                 조회 가능 금융사 없음, 입력값 검증 실패
+     * @throws DuplicateInquiryException 당일 이미 조회함(dedup_key 중복)
+     * @throws InquiryInProgressException 동일 요청 처리 중(락 획득 실패)
+     * @throws NoAvailablePartnerException 조회 가능 금융사 없음, 입력값 검증 실패
      */
     public LoanLimitInquiryResponse requestCompareLoan(LoanLimitRequest request) {
         String dedupKey = LoanLimitInquiry.dedupKeyOf(request.userId(), request.loanType(), LocalDate.now());
         if (loanLimitInquiryRepository.existsByDedupKey(dedupKey)) {
-            throw new InvalidRequestException("오늘은 이미 한도조회를 진행했습니다.");
+            throw new DuplicateInquiryException();
         }
 
         // 1차 방어: Redis 분산 락 (대기 0초 - 이미 처리 중이면 기다리지 않고 거절)
@@ -118,7 +118,7 @@ public class LoanLimitService {
             return lockExecutor.execute(lockKey, 0, 15,
                     () -> inquiryCreator.processWithRedisLock(request, dedupKey),
                     () -> {
-                        throw new InvalidRequestException("요청이 처리 중입니다. 잠시 후 다시 시도해 주세요.");
+                        throw new InquiryInProgressException();
                     });
         } catch (LockUnavailableException e) {
             // Redis 장애(락 획득 단계의 RedisException)일 때만 여기로 온다.
@@ -137,12 +137,12 @@ public class LoanLimitService {
      *
      * @param inquiryNo 조회 식별번호
      * @param pageable  상품 결과 페이징
-     * @throws InvalidRequestException 존재하지 않는 inquiryNo
+     * @throws InquiryNotFoundException 존재하지 않는 inquiryNo
      */
     @Transactional(readOnly = true)
     public LoanLimitPollingResponse getInquiryResult(String inquiryNo, Pageable pageable) {
         LoanLimitInquiry inquiry = loanLimitInquiryRepository.findByInquiryNo(inquiryNo)
-                .orElseThrow(() -> new InvalidRequestException("존재하지 않는 조회이력입니다: " + inquiryNo));
+                .orElseThrow(() -> new InquiryNotFoundException(inquiryNo));
 
         // 진행 중(콜백 일부 수신)에도 현재까지 수신된 금융사별 결과 목록을 함께 반환한다.
         // FE는 폴링할 때마다 이 목록으로 어느 금융사가 결과를 보내왔는지 점진적으로 표시한다.

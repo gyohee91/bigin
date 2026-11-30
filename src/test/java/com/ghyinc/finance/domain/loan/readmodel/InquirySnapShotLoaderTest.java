@@ -7,7 +7,7 @@ import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.enums.PartnerInquiryStatus;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
-import org.apache.kafka.common.errors.InvalidRequestException;
+import com.ghyinc.finance.global.exception.InquiryNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,7 +52,7 @@ class InquirySnapShotLoaderTest {
         when(loanLimitInquiryRepository.findByInquiryNo("NONE")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> loader.load("NONE"))
-                .isInstanceOf(InvalidRequestException.class);
+                .isInstanceOf(InquiryNotFoundException.class);
     }
 
     @Test

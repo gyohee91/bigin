@@ -20,8 +20,9 @@ import com.ghyinc.finance.global.common.LoReqtNoGenerator;
 import com.ghyinc.finance.domain.loan.config.InquiryPollingProperties;
 import com.ghyinc.finance.global.event.LoanLimitCompletedEvent;
 import com.ghyinc.finance.global.event.LoanLimitInquiryCreatedEvent;
+import com.ghyinc.finance.global.exception.InquiryClaimExpiredException;
+import com.ghyinc.finance.global.exception.InquiryNotFoundException;
 import com.ghyinc.finance.global.outbox.service.OutboxEventWriter;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -297,8 +298,8 @@ class LoanLimitInquiryPersistenceServiceTest {
 
         assertThatThrownBy(() -> persistenceService.completeInquiry(
                 "LL_ACCEPTED", buildLoanLimitRequest(), List.of(PartnerCode.KAKAO_BANK), buildAdaptorRequest()))
-                .isInstanceOf(InvalidRequestException.class)
-                .hasMessage("요청 처리 시간이 초과되었습니다. 다시 시도해 주세요.");
+                .isInstanceOf(InquiryClaimExpiredException.class)
+                .hasMessage("요청 처리 시간이 초과되었습니다. 다시 시도해주세요.");
 
         then(loanLimitInquiryRepository).should(never()).findByInquiryNo(any());
         then(applicationEventPublisher).shouldHaveNoInteractions();
@@ -416,7 +417,7 @@ class LoanLimitInquiryPersistenceServiceTest {
 
         assertThatThrownBy(() ->
                 persistenceService.preSave(99L, List.of(PartnerCode.LINE_BANK), buildAdaptorRequest()))
-                .isInstanceOf(InvalidRequestException.class);
+                .isInstanceOf(InquiryNotFoundException.class);
     }
 
     // ─── applyResults ─────────────────────────────────────────────────────────

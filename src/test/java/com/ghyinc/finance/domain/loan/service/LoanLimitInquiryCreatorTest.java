@@ -8,7 +8,10 @@ import com.ghyinc.finance.domain.loan.enums.JobType;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
-import org.apache.kafka.common.errors.InvalidRequestException;
+import com.ghyinc.finance.global.exception.DuplicateInquiryException;
+import com.ghyinc.finance.global.exception.InquiryClaimExpiredException;
+import com.ghyinc.finance.global.exception.InquiryRequestException;
+import com.ghyinc.finance.global.exception.NoAvailablePartnerException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -97,7 +100,7 @@ class LoanLimitInquiryCreatorTest {
         given(loanLimitInquiryRepository.existsByDedupKey(DEDUP_KEY)).willReturn(true);
 
         assertThatThrownBy(() -> inquiryCreator.processWithRedisLock(request, DEDUP_KEY))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(DuplicateInquiryException.class)
                 .hasMessage(DUPLICATE_MESSAGE);
     }
 
@@ -116,10 +119,10 @@ class LoanLimitInquiryCreatorTest {
     @Test
     @DisplayName("1차 - 계획 수립(검증/외부조회/금융사 선정) 실패 시 INSERT 를 시도하지 않는다")
     void processWithRedisLock_planFails_doesNotInsert() {
-        given(dispatchPlanner.plan(request)).willThrow(new InvalidRequestException("현재 조회 가능한 금융사가 없습니다"));
+        given(dispatchPlanner.plan(request)).willThrow(new NoAvailablePartnerException("현재 조회 가능한 금융사가 없습니다"));
 
         assertThatThrownBy(() -> inquiryCreator.processWithRedisLock(request, DEDUP_KEY))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(NoAvailablePartnerException.class)
                 .hasMessage("현재 조회 가능한 금융사가 없습니다");
 
         then(persistenceService).shouldHaveNoInteractions();
@@ -157,7 +160,7 @@ class LoanLimitInquiryCreatorTest {
         given(loanLimitInquiryRepository.existsByDedupKey(DEDUP_KEY)).willReturn(true);
 
         assertThatThrownBy(() -> inquiryCreator.processWithDbClaim(request, DEDUP_KEY))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(DuplicateInquiryException.class)
                 .hasMessage(DUPLICATE_MESSAGE);
 
         then(dispatchPlanner).shouldHaveNoInteractions();   // 외부 조회(Nice/Coocon)가 일어나지 않아야 한다
@@ -181,7 +184,7 @@ class LoanLimitInquiryCreatorTest {
     @Test
     @DisplayName("2차 - 계획 수립(검증/외부조회) 실패 시 선점을 반납(abort)하고 예외를 그대로 전파")
     void processWithDbClaim_planFails_abortsClaim() {
-        InvalidRequestException planFailure = new InvalidRequestException("NICE DNR 조회 오류");
+        InquiryRequestException planFailure = new InquiryRequestException("NICE DNR 조회 오류");
         given(claimService.claim(1L, LoanType.PERSONAL_CREDIT, DEDUP_KEY)).willReturn(INQUIRY_NO);
         given(dispatchPlanner.plan(request)).willThrow(planFailure);
 
@@ -195,7 +198,7 @@ class LoanLimitInquiryCreatorTest {
     @Test
     @DisplayName("2차 - 완료 단계 실패(예: 정리 배치가 먼저 FAILED 처리) 시에도 선점을 반납하고 예외 전파")
     void processWithDbClaim_completeFails_abortsClaim() {
-        InvalidRequestException timeout = new InvalidRequestException("요청 처리 시간이 초과되었습니다. 다시 시도해 주세요.");
+        InquiryClaimExpiredException timeout = new InquiryClaimExpiredException();
         given(claimService.claim(1L, LoanType.PERSONAL_CREDIT, DEDUP_KEY)).willReturn(INQUIRY_NO);
         given(dispatchPlanner.plan(request)).willReturn(plan);
         given(persistenceService.completeInquiry(any(), any(), any(), any())).willThrow(timeout);
@@ -209,7 +212,7 @@ class LoanLimitInquiryCreatorTest {
     @Test
     @DisplayName("2차 - 선점 반납(abort) 자체가 실패해도 원래 예외를 유지하고 abort 예외는 suppressed 로 남긴다")
     void processWithDbClaim_abortAlsoFails_keepsOriginalException() {
-        InvalidRequestException planFailure = new InvalidRequestException("NICE DNR 조회 오류");
+        InquiryRequestException planFailure = new InquiryRequestException("NICE DNR 조회 오류");
         IllegalStateException abortFailure = new IllegalStateException("DB 장애");
         given(claimService.claim(1L, LoanType.PERSONAL_CREDIT, DEDUP_KEY)).willReturn(INQUIRY_NO);
         given(dispatchPlanner.plan(request)).willThrow(planFailure);

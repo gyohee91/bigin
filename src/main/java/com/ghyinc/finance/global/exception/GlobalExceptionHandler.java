@@ -147,11 +147,23 @@ public class GlobalExceptionHandler {
     /**
      * 숫자 파라미터에 문자열이 오는 등 타입 변환 실패. (캐치율이 먼저 잡아 500이 되던 것을 400으로)
      */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         log.warn("요청 파라미터 타입 오류: {}={}", e.getName(), e.getValue());
 
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.getReasonPhrase(), e.getMessage() + ": 형식이 올바르지 않습니다"));
+    }
+
+    /**
+     * 한도조회 요청 거절(중복/처리 중/없음/금융사 없음 등). 400 응답
+     */
+    @ExceptionHandler(InquiryRequestException.class)
+    public ResponseEntity<ErrorResponse> handleInquiryRequestException(InquiryRequestException e) {
+        log.warn("{}: {}", e.getClass().getSimpleName(), e.getMessage());
+
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.getReasonPhrase(), e.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)

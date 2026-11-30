@@ -5,8 +5,8 @@ import com.ghyinc.finance.domain.loan.dto.LoanLimitProductResultDto;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
+import com.ghyinc.finance.global.exception.InquiryNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +26,7 @@ public class InquirySnapShotLoader {
     @Transactional(readOnly = true)
     public InquirySnapShot load(String inquiryNo) {
         LoanLimitInquiry inquiry = loanLimitInquiryRepository.findByInquiryNo(inquiryNo)
-                .orElseThrow(() -> new InvalidRequestException("존재하지 않은 조회이력입니다: " + inquiryNo));
+                .orElseThrow(() -> new InquiryNotFoundException(inquiryNo));
 
         // Pageable.unpaged() -> Spring Data가 COUNT 쿼리를 생략한다
         List<LoanLimitProductResultDto> items =

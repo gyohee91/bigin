@@ -14,7 +14,7 @@ import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.enums.PartnerInquiryStatus;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
-import com.ghyinc.finance.global.exception.LockUnavailableException;
+import com.ghyinc.finance.global.exception.*;
 import com.ghyinc.finance.global.lock.RedisLockExecutor;
 import org.apache.kafka.common.errors.InvalidRequestException;
 import org.junit.jupiter.api.BeforeEach;
@@ -162,7 +162,7 @@ class LoanLimitServiceTest {
         given(loanLimitInquiryRepository.existsByDedupKey(anyString())).willReturn(true);
 
         assertThatThrownBy(() -> loanLimitService.requestCompareLoan(buildRequest()))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(DuplicateInquiryException.class)
                 .hasMessage("오늘은 이미 한도조회를 진행했습니다.");
 
         then(lockExecutor).shouldHaveNoInteractions();
@@ -175,7 +175,7 @@ class LoanLimitServiceTest {
         this.stubLockBusy();
 
         assertThatThrownBy(() -> loanLimitService.requestCompareLoan(buildRequest()))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(InquiryInProgressException.class)
                 .hasMessage("요청이 처리 중입니다. 잠시 후 다시 시도해 주세요.");
 
         then(inquiryCreator).shouldHaveNoInteractions();
@@ -231,10 +231,10 @@ class LoanLimitServiceTest {
         this.stubLockAcquired();
         LoanLimitRequest request = buildRequest();
         given(inquiryCreator.processWithRedisLock(eq(request), anyString()))
-                .willThrow(new InvalidRequestException("현재 조회 가능한 금융사가 없습니다"));
+                .willThrow(new NoAvailablePartnerException("현재 조회 가능한 금융사가 없습니다"));
 
         assertThatThrownBy(() -> loanLimitService.requestCompareLoan(request))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(NoAvailablePartnerException.class)
                 .hasMessage("현재 조회 가능한 금융사가 없습니다");
 
         then(inquiryCreator).should(never()).processWithDbClaim(any(), any());
@@ -379,7 +379,7 @@ class LoanLimitServiceTest {
     }
 
     @Test
-    @DisplayName("폴링 - 존재하지 않는 inquiryNo -> InvalidRequestException")
+    @DisplayName("폴링 - 존재하지 않는 inquiryNo -> InquiryNotFoundException")
     void getInquiryResult_notFound_throwsException() {
         // given
         given(loanLimitInquiryRepository.findByInquiryNo("INVALID"))
@@ -390,7 +390,7 @@ class LoanLimitServiceTest {
         // when & then
         assertThatThrownBy(() ->
                 loanLimitService.getInquiryResult("INVALID", pageable))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(InquiryNotFoundException.class)
                 .hasMessage("존재하지 않는 조회이력입니다: INVALID");
 
         then(loanLimitProductResultRepository).should(never())
