@@ -1,5 +1,6 @@
 package com.ghyinc.finance.domain.errormonitor.config;
 
+import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -28,6 +29,10 @@ public class ErrorMonitorProperties {
     }
 
     public long thresholdOf(String errorType) {
-        return thresholds.getOrDefault(errorType, defaultThreshold);
+        Long exact = thresholds.get(errorType);
+        if (exact != null) {
+            return exact;
+        }
+        return thresholds.getOrDefault(ErrorTypes.categoryOf(errorType), defaultThreshold);
     }
 }
