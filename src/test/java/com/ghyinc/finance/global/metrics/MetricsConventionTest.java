@@ -1,5 +1,7 @@
 package com.ghyinc.finance.global.metrics;
 
+import com.ghyinc.finance.domain.loan.adaptor.dto.LoanLimitAdaptorResponse;
+import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.readmodel.PollingMetrics;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Tag;
@@ -22,6 +24,12 @@ class MetricsConventionTest {
     private SimpleMeterRegistry registryWithAllMetrics() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         new PollingMetrics(registry);
+
+        // 지연 등록 지표: 호출해야 미터가 생기므로 result 값(success/fail)을 한 번씩 기록한다
+        PartnerSlaMetrics partnerSlaMetrics = new PartnerSlaMetrics(registry);
+        partnerSlaMetrics.recordTransmission(LoanLimitAdaptorResponse.success(PartnerCode.TOSS_BANK, 100L));
+        partnerSlaMetrics.recordTransmission(LoanLimitAdaptorResponse.fail(PartnerCode.TOSS_BANK, "TIMEOUT", 100L));
+
         return registry;
     }
 

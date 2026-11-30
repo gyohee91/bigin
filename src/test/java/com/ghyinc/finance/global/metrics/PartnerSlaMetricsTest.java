@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,5 +58,18 @@ class PartnerSlaMetricsTest {
     @DisplayName("지표 기록에 실패해도 예외를 전파하지 않는다")
     void recordTransmission_neverThrows() {
         assertThatCode(() -> metrics.recordTransmission(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("모든 파트너 x 결과(success/fail) 시계열이 기록 전부터 0으로 존재한다")
+    void preRegistersAllPartnerResultSeries() {
+        for (PartnerCode partner : PartnerCode.values()) {
+            for (String result : List.of("success", "fail")) {
+                assertThat(meterRegistry.get("partner.transmission.count")
+                        .tag("partner", partner.name()).tag("result", result).counter().count()).isZero();
+                assertThat(meterRegistry.get("partner.transmission.duration")
+                        .tag("partner", partner.name()).tag("result", result).timer().count()).isZero();
+            }
+        }
     }
 }
