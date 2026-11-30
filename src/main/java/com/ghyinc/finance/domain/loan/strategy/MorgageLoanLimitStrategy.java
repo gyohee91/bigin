@@ -11,9 +11,9 @@ import com.ghyinc.finance.domain.external.coocon.service.KbAppraisalService;
 import com.ghyinc.finance.domain.loan.repository.PartnerLoanTypeRepository;
 import com.ghyinc.finance.global.common.DateUtils;
 import com.ghyinc.finance.global.exception.ExternalApiFailException;
+import com.ghyinc.finance.global.exception.InquiryRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -42,7 +42,7 @@ public class MorgageLoanLimitStrategy implements LoanLimitStrategy {
     public void validate(LoanLimitRequest request) {
         // 법정동코드 필수 검증
         if(Objects.isNull(request.kbIdentityCode()) || request.kbIdentityCode().isBlank()) {
-            throw new InvalidRequestException("주택담보대출은 법정동코드가 필수입니다");
+            throw new InquiryRequestException("주택담보대출은 법정동코드가 필수입니다");
         }
     }
 

@@ -62,7 +62,7 @@ public interface LoanLimitStrategy {
      * ex) 신용대출: creditScore 필수, 오토담보: carNo 필수</p>
      *
      * @param request   한도조회 요청 DTO
-     * @throws org.apache.kafka.common.errors.InvalidRequestException   유효성 검증 실패 시
+     * @throws com.ghyinc.finance.global.exception.InquiryRequestException   유효성 검증 실패 시
      */
     void validate(LoanLimitRequest request);
 

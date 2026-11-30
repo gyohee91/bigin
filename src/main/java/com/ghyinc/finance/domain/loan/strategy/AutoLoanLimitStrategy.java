@@ -11,9 +11,9 @@ import com.ghyinc.finance.domain.external.nice.service.NiceDnrService;
 import com.ghyinc.finance.domain.loan.repository.PartnerLoanTypeRepository;
 import com.ghyinc.finance.global.common.DateUtils;
 import com.ghyinc.finance.global.exception.ExternalApiFailException;
+import com.ghyinc.finance.global.exception.InquiryRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -41,7 +41,7 @@ public class AutoLoanLimitStrategy implements LoanLimitStrategy{
     public void validate(LoanLimitRequest request) {
         // 차량번호 필수 검증
         if(Objects.isNull(request.carNo()) || request.carNo().isBlank()) {
-            throw new InvalidRequestException("오토담보 대출은 차량번호가 필수입니다");
+            throw new InquiryRequestException("오토담보 대출은 차량번호가 필수입니다");
         }
     }
 
