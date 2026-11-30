@@ -1,12 +1,12 @@
 package com.ghyinc.finance.domain.loan.readmodel;
 
-import io.micrometer.core.instrument.Counter;
+import com.ghyinc.finance.global.metrics.EnumCounters;
+import com.ghyinc.finance.global.metrics.EnumTimers;
+import com.ghyinc.finance.global.metrics.MetricTag;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
 import org.springframework.stereotype.Component;
-
-import java.util.EnumMap;
-import java.util.Map;
 
 /**
  * 폴링 API 매트릭 모음. 미터를 생성 시 한 번만 등록해 호출마다 빌더/조회 비용을 없애고,
@@ -22,7 +22,7 @@ public class PollingMetrics {
     /**
      * polling.service 의 path 태그. 값은 기존 문자열과 같게 유지(대시보드 호환)
      */
-    public enum Path {
+    public enum Path implements MetricTag {
         DB("db"),
         REDIS("redis"),
         UNCHANGED("unchanged"),
@@ -35,12 +35,17 @@ public class PollingMetrics {
         Path(String tag) {
             this.tag = tag;
         }
+
+        @Override
+        public String tag() {
+            return tag;
+        }
     }
 
     /**
      * polling.readmodel 의 result 태그 중 서비스/어댑터가 기록하는 것
      */
-    public enum Outcome {
+    public enum Outcome implements MetricTag {
         // 읽기
         HIT("hit"),
         UNCHANGED("unchanged"),
@@ -63,12 +68,17 @@ public class PollingMetrics {
         Outcome(String tag) {
             this.tag = tag;
         }
+
+        @Override
+        public String tag() {
+            return tag;
+        }
     }
 
     /**
      * polling.readmodel.redis 의 op 태그
      */
-    public enum RedisOp {
+    public enum RedisOp implements MetricTag {
         READ("read"),
         WRITE("write");
 
@@ -77,46 +87,29 @@ public class PollingMetrics {
         RedisOp(String tag) {
             this.tag = tag;
         }
+
+        @Override
+        public String tag() {
+            return tag;
+        }
     }
 
     private final MeterRegistry meterRegistry;
-    private final Map<Path, Timer> serviceTimer = new EnumMap<>(Path.class);
-    private final Map<Outcome, Counter> counters = new EnumMap<>(Outcome.class);
-    private final Map<RedisOp, Timer> redisOkTimers = new EnumMap<>(RedisOp.class);
-    private final Map<RedisOp, Timer> redisErrorTimers = new EnumMap<>(RedisOp.class);
+    private final EnumTimers<Path> serviceTimers;
+    private final EnumCounters<Outcome> counters;
+    private final EnumTimers<RedisOp> redisOkTimers;
+    private final EnumTimers<RedisOp> redisErrorTimers;
     private final Timer parseTimer;
+
+    private static final String REDIS_DESC = "Redis 읽기모델 호출 시간 (redis.execute 구간만)";
 
     public PollingMetrics(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
-        for (Path path : Path.values()) {
-            serviceTimer.put(path,
-                    Timer.builder("polling.service")
-                            .publishPercentiles(0.5, 0.95, 0.99)
-                            .tag("path", path.tag)
-                            .register(meterRegistry)
-            );
-        }
-        for (Outcome outcome : Outcome.values()) {
-            counters.put(outcome,
-                    Counter.builder("polling.readmodel")
-                            .tag("result", outcome.tag)
-                            .register(meterRegistry)
-            );
-        }
-        for (RedisOp op : RedisOp.values()) {
-            redisOkTimers.put(op, this.redisTimer(op, "ok"));
-            redisErrorTimers.put(op, this.redisTimer(op, "error"));
-        }
+        this.serviceTimers = new EnumTimers<>(Path.class, meterRegistry, "polling.service", "path");
+        this.counters = new EnumCounters<>(Outcome.class, meterRegistry, "polling.readmodel", "result");
+        this.redisOkTimers = new EnumTimers<>(RedisOp.class, meterRegistry, "polling.readmodel.redis", "op", Tags.of("outcome", "ok"), REDIS_DESC);
+        this.redisErrorTimers = new EnumTimers<>(RedisOp.class, meterRegistry, "polling.readmodel.redis", "op", Tags.of("outcome", "error"), REDIS_DESC);
         this.parseTimer = Timer.builder("polling.readmodel.parse")
-                .publishPercentiles(0.5, 0.95, 0.99)
-                .register(meterRegistry);
-    }
-
-    private Timer redisTimer(RedisOp op, String outcome) {
-        return Timer.builder("polling.readmodel.redis")
-                .description("Redis 읽기모델 호출 시간 (redis.execute 구간만)")
-                .tag("op", op.tag)
-                .tag("outcome", outcome)
                 .publishPercentiles(0.5, 0.95, 0.99)
                 .register(meterRegistry);
     }
@@ -126,15 +119,15 @@ public class PollingMetrics {
     }
 
     public void stop(Timer.Sample sample, Path path) {
-        sample.stop(serviceTimer.get(path));
+        serviceTimers.stop(sample, path);
     }
 
     public void count(Outcome outcome) {
-        counters.get(outcome).increment();
+        counters.increment(outcome);
     }
 
     public void stopRedis(Timer.Sample sample, RedisOp op, boolean ok) {
-        sample.stop((ok ? redisOkTimers : redisErrorTimers).get(op));
+        (ok ? redisOkTimers : redisErrorTimers).stop(sample, op);
     }
 
     public void stopParse(Timer.Sample sample) {
