@@ -104,7 +104,10 @@ management:
     tags:
       # 모든 매트릭에 애플리케이션 이름 태그 추가
       # Grafana에서 application="bigin" 로 필터링 가능
-      application: bigin
+      application: bigin  # 인스턴스 구분은 Prometheus job/instance로
+    distribution:
+      percentiles:
+        http.server.requests: 0.5,0.95,0.99
   observations:
     enable:
       spring:
