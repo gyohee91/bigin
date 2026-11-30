@@ -1,0 +1,78 @@
+package com.ghyinc.finance.domain.errormonitor.alert;
+
+import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionService;
+import com.ghyinc.finance.domain.errormonitor.entity.ErrorAlertHistory;
+import com.ghyinc.finance.domain.errormonitor.enums.AlertStatus;
+import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
+import com.ghyinc.finance.domain.errormonitor.repository.ErrorAlertHistoryRepository;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.retry.annotation.Backoff;
+import org.springframework.retry.annotation.Recover;
+import org.springframework.retry.annotation.Retryable;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * 반드시 ErrorEventProcessor(다른 Bean)에서 프록시를 통해 호출해야 @Async/@Retryable이 적용된다
+ * (LoanLimitCounterService의 self-invocation 주의사항과 동일).
+ *
+ * <p>cooldown은 감지 시점에 이미 잡혀있다. 발송이 최종 실패였는데, cooldown을 그대로 두면
+ * cooldown 동안 아무도 알림을 못 받으므로 @Recover에서 본인의 토큰을 cooldown을 해제해
+ * 다음 에러 이벤트가 다시 발송을 시도할 수 있게 된다.</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ErrorAlertService {
+    private final AlertSender sender;
+    private final ErrorAlertHistoryRepository errorAlertHistoryRepository;
+    private final ErrorSpikeDetectionService detectionService;
+    private final ErrorMonitorMetrics metrics;
+
+    @Retryable(
+            retryFor = Exception.class,
+            maxAttempts = 3,
+            backoff = @Backoff(delayExpression = "${error-monitor.alert.retry-delay-ms:1000}", multiplier = 2.0)
+    )
+    public void send(AlertMessage message) {
+        sender.send(message);
+
+        Duration latency = Duration.between(message.occurredAt(), Instant.now());
+        metrics.alertSent(ErrorTypes.categoryOf(message.errorType()), latency);
+        // 이력 저장 실패가 AlertSendException 외 예외로 새어 나가면 재시도 대상은 아니지만,
+        // 의미상 발송은 성공했으므로 반드시 여기서 삼킨다
+        this.saveHistory(message, AlertStatus.SENT, latency.toMillis(), null);
+    }
+
+    @Recover
+    public void recover(AlertSendException e, AlertMessage message) {
+        log.error("[ErrorMonitor] 알림 발송 최종 실패 - cooldown 해제. errorType={}", message.errorType(), e);
+        detectionService.releaseCooldown(message.detection());
+        metrics.alertFailed(ErrorTypes.categoryOf(message.errorType()));
+        this.saveHistory(message, AlertStatus.FAILED, null, e.getMessage());
+    }
+
+    private void saveHistory(AlertMessage message, AlertStatus status, Long latencyMs, String failReason) {
+        try {
+            errorAlertHistoryRepository.save(
+                    ErrorAlertHistory.builder()
+                            .errorType(message.errorType())
+                            .windowCount(message.detection().estimatedCount())
+                            .threshold(message.detection().threshold())
+                            .detectedBy(message.detection().detectedBy())
+                            .status(status)
+                            .detectionLatencyMs(latencyMs)
+                            .failReason(failReason == null ? null
+                                    : failReason.substring(0, Math.min(failReason.length(), 500)))
+                            .build()
+            );
+        } catch (Exception e) {
+            log.warn("[ErrorMonitor] 알림 이력 저장 실패. errorType={}, status={}",
+                    message.errorType(), status, e);
+        }
+    }
+}
