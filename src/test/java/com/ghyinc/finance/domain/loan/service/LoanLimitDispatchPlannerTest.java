@@ -12,7 +12,6 @@ import com.ghyinc.finance.domain.loan.factory.LoanLimitStrategyFactory;
 import com.ghyinc.finance.domain.loan.strategy.LoanLimitStrategy;
 import com.ghyinc.finance.global.exception.InquiryRequestException;
 import com.ghyinc.finance.global.exception.NoAvailablePartnerException;
-import org.apache.kafka.common.errors.InvalidRequestException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -166,11 +165,11 @@ class LoanLimitDispatchPlannerTest {
     void plan_validationFails_doesNotFetchExternalData() {
         LoanLimitRequest request = buildRequest(LoanType.AUTO);
         LoanLimitStrategy strategy = strategyFor(LoanType.AUTO);
-        willThrow(new InquiryRequestException("차량번호는 필수입니다")).given(strategy).validate(request);
+        InquiryRequestException validationFailure = new InquiryRequestException("차량번호는 필수입니다");
+        willThrow(validationFailure).given(strategy).validate(request);
 
         assertThatThrownBy(() -> dispatchPlanner.plan(request))
-                .isInstanceOf(InvalidRequestException.class)
-                .hasMessage("차량번호는 필수입니다");
+                .isSameAs(validationFailure);
 
         then(strategy).should(never()).fetchExternalData(any());
         then(strategy).should(never()).getSupportedBanks();
