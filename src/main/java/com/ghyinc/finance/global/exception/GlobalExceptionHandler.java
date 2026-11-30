@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
@@ -125,6 +127,31 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header("Retry-After", "3")
                 .body(ErrorResponse.of(HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(), "일시적으로 요청이 많아 처리할 수 없습니다. 잠시 후 다시 시도해주세요."));
+    }
+
+    /**
+     * @RequestParam/@PathVariable 의 제약(@Min/@Max/@Pattern) 위반
+     * 호출량이 많은 API라 스택트레이스 없이 한 줄만 남긴다.
+     */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> handleHandlerMethodValidation(HandlerMethodValidationException e) {
+        String message = e.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream()
+                        .map(error -> result.getMethodParameter().getParameterName() + ": " + error.getDefaultMessage()))
+                .collect(Collectors.joining());
+
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.getReasonPhrase(), message));
+    }
+
+    /**
+     * 숫자 파라미터에 문자열이 오는 등 타입 변환 실패. (캐치율이 먼저 잡아 500이 되던 것을 400으로)
+     */
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        log.warn("요청 파라미터 타입 오류: {}={}", e.getName(), e.getValue());
+
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.getReasonPhrase(), e.getMessage() + ": 형식이 올바르지 않습니다"));
     }
 
     @ExceptionHandler(Exception.class)

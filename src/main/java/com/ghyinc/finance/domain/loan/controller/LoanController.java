@@ -14,6 +14,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -31,6 +34,11 @@ public class LoanController {
     private final LoanLimitResultService loanLimitResultService;    //한도결과
     private final LoanApplyService loanApplyService;    //대출신청
     private final LoanLimitSummaryService loanLimitSummaryService;  // 한도결과 (요약)
+
+    /** 폴링 응답 페이지 크기 상한. FE 기본값은 20 */
+    private final int MAX_POLL_PAGE_SIZE = 100;
+    /** 업무 식별번호 형식. Redis 키(poll:{inquiryNo}:...)에 들어가므로 { } : 공백 등은 허용하지 않는다. */
+    static final String INQUIRY_NO_PATTERN = "^[A-Za-z0-9_-]{1,64}$";
 
     @Operation(
             summary = "금리 한도조회",
@@ -108,11 +116,21 @@ public class LoanController {
     @GetMapping("/inquiry/{inquiryNo}")
     public ResponseEntity<ApiCommResponse<LoanLimitPollingResponse>> getInquiryResult(
             @Parameter(description = "업무 식별번호", example = "LL20260416q2g09nhgap", required = true)
-            @PathVariable String inquiryNo,
+            @PathVariable
+            @Pattern(regexp = INQUIRY_NO_PATTERN, message = "형식이 올바르지 않습니다")
+            String inquiryNo,
+
             @Parameter(description = "페이지 번호 (0부터 시작)", example = "0")
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "0")
+            @Min(value = 0, message = "0 이상이어야 합니다.")
+            int page,
+
             @Parameter(description = "페이지 크기", example = "20")
-            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "20")
+            @Min(value = 1, message = "1 이상이어야 합니다")
+            @Max(value = MAX_POLL_PAGE_SIZE, message = "100 이하여야 합니다")
+            int size,
+
             @Parameter(description = "직전 응답의 version. 같은 page/size로 폴링할 때만 전달 (page 변경 시 생략)")
             @RequestParam(required = false) Long version
     ) {
