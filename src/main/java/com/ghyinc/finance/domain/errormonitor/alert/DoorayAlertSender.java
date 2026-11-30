@@ -1,42 +1,101 @@
 package com.ghyinc.finance.domain.errormonitor.alert;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
+import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
+import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
+/**
+ * Dooray 메신저 Incoming Webhook 발송
+ *
+ * <p>Webhook URL 자체가 인증 토큰이다. 예외 메시지에 URL이 섞여 로그와 DB(failReason)에 남지 않도록,
+ * 발송 실패 사유는 예외 종류와 HTTP 상태만으로 직접 만든다.</p>
+ */
 @Component
-@ConditionalOnProperty(name = "error.monitor.dooray.enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "error-monitor.dooray", name = "enabled", havingValue = "true")
 public class DoorayAlertSender implements AlertSender {
     private final RestClient restClient;
     private final String webhookUrl;
 
+    private static final String BOT_NAME = "bigin-error-monitor";
+    private static final int SAMPLE_MAX_LENGTH = 200;
+    private static final DateTimeFormatter TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Seoul"));
+
+    @Autowired
     public DoorayAlertSender(ErrorMonitorProperties properties) {
+        this(defaultRestClient(), properties.getDooray().getWebhookUrl());
+    }
+
+    /**
+     * 테스트에서 RestClient 교체하기 위한 생성자
+     */
+    DoorayAlertSender(RestClient restClient, String webhookUrl) {
+        if (webhookUrl == null || webhookUrl.isBlank()) {
+            throw new IllegalStateException("error-monitor.dooray.enabled=true 이면 webhook-url(DOORAY_WEBHOOK_URL)이 필요합니다.");
+        }
+        this.restClient = restClient;
+        this.webhookUrl = webhookUrl;
+    }
+
+    private static RestClient defaultRestClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
         factory.setReadTimeout(Duration.ofSeconds(3));
-        this.restClient = RestClient.builder().requestFactory(factory).build();
-        this.webhookUrl = properties.getDooray().getWebhookUrl();
+        return RestClient.builder().requestFactory(factory).build();
     }
 
     @Override
     public void send(AlertMessage message) throws AlertSendException {
-        String text = "";
         try {
             restClient.post()
                     .uri(webhookUrl)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("text", text))
+                    .body(Map.of("botName", BOT_NAME, "text", toText(message)))
                     .retrieve()
                     .toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            throw new AlertSendException("Dooray 발송 실패: HTTP " + e.getStatusCode().value(), e);
+        } catch (ResourceAccessException e) {
+            // 메시지에 URL(토큰)이 포함되므로 원인 클래스명만 남긴다
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new AlertSendException("Dooray 발송 실패: " + cause.getClass().getSimpleName(), e);
         } catch (RestClientException e) {
             throw new AlertSendException("Dooray 발송 실패: " + e.getMessage(), e);
         }
+    }
+
+    static String toText(AlertMessage message) {
+        DetectionResult detection = message.detection();
+        StringBuilder text = new StringBuilder();
+        text.append("[에러 급증 감지] ").append(detection.errorType()).append('\n')
+                .append("- 건수: 약 ").append(detection.estimatedCount()).append("건 / ")
+                .append(message.windowSeconds()).append("초 (임계값 ").append(detection.threshold()).append(")\n")
+                .append("- 감지: ").append(detection.detectedBy() == DetectedBy.DB_FALLBACK ? "DB_FALLBACK (Redis 장애, 지연 중복 가능)" : detection.detectedBy()).append('\n')
+                .append("- 발생: ").append(TIME_FORMATTER.format(message.occurredAt()));
+
+        if (message.requestId() != null)
+            text.append("\n- requestId: ").append(message.requestId());
+        if (message.sampleMessage() != null && !message.sampleMessage().isBlank()) {
+            String sample = message.sampleMessage().replaceAll("\\s+", " ");
+            if (sample.length() > SAMPLE_MAX_LENGTH) {
+                sample = sample.substring(0, SAMPLE_MAX_LENGTH) + "...";
+            }
+            text.append("\n- 샘플: ").append(sample);
+        }
+        return text.toString();
     }
 }

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "error.monitor.dooray.enabled", havingValue = "false", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "error-monitor.dooray", name = "enabled", havingValue = "false", matchIfMissing = true)
 public class LogAlertSender implements AlertSender {
     @Override
     public void send(AlertMessage message) throws AlertSendException {
