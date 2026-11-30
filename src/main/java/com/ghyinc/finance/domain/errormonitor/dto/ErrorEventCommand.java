@@ -1,0 +1,31 @@
+package com.ghyinc.finance.domain.errormonitor.dto;
+
+import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
+import com.ghyinc.finance.global.common.LoggingConstants;
+import lombok.Builder;
+import org.slf4j.MDC;
+
+import java.time.Instant;
+
+@Builder
+public record ErrorEventCommand(
+        String errorType,
+        ErrorSource source,
+        Integer httpStatus,
+        String path,
+        String message,
+        String requestId,
+        Instant occurredAt
+) {
+    public static ErrorEventCommand of(String errorType, ErrorSource source, Integer httpStatus, String path, String message) {
+        return ErrorEventCommand.builder()
+                .errorType(errorType)
+                .source(source)
+                .httpStatus(httpStatus)
+                .path(path)
+                .message(message)
+                .requestId(MDC.get(LoggingConstants.REQUEST_ID_KEY))
+                .occurredAt(Instant.now())
+                .build();
+    }
+}
