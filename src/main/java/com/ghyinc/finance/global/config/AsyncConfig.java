@@ -1,5 +1,6 @@
 package com.ghyinc.finance.global.config;
 
+import com.ghyinc.finance.global.event.LoanLimitInquiryCreatedEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -73,7 +74,6 @@ public class AsyncConfig {
 
     /**
      * {@code loanLimitExecutor} 포화로 Fan-out 제출이 거부됐을 때의 보상 트랜잭션
-     * ({@link com.ghyinc.finance.domain.loan.service.LoanLimitEventHandler#compensateForRejection}) 전용 풀.
      * <p>
      * (2026-09 부하테스트로 발견 및 수정) 이 보상 트랜잭션을 별도 풀 없이 Tomcat 요청 스레드에서
      * 그대로 동기 실행하던 구버전에는 다음과 같은 2차 병목이 있었다: {@code loanLimitExecutor}가
@@ -138,7 +138,7 @@ public class AsyncConfig {
      * loanLimitExecutor에서 완전히 분리한다.
      * <p>
      * (2026-09 발견) publishAfterCommit()는 @TransactionalEventListener(AFTER_COMMIT)에
-     * @Async가 없어 트랜잭션을 커밋한 스레드(loanLimitExecutor)에서 그대로 실행되고 있었다.
+     * @Async 가 없어 트랜잭션을 커밋한 스레드(loanLimitExecutor)에서 그대로 실행되고 있었다.
      * kafkaTemplate.send()는 Future를 안 기다려도 내부적으로 max.block.ms(3초)까지 토픽
      * 메타데이터를 동기 대기할 수 있어서, Kafka 장애 시 이벤트 1건당 최대 3초씩 loanLimitExecutor
      * 스레드를 점유했다 - 실측 결과 Kafka 완전 장애 구간(2분56초) 동안에만 loanLimitExecutor
@@ -180,6 +180,28 @@ public class AsyncConfig {
         executor.setThreadNamePrefix("error-event-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
+        executor.setTaskDecorator(new MdcTaskDecorator());
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
+
+    /**
+     * 에러 알림 발송 전용 - Dooray 호출과 @Retryable(백오프 sleep 포함)을 errorEventExecutor에서 분리한다.
+     * 알림 1건의 최악 소요 시간은 약 18초(connect 2s + read 3s를 3회 + 백오프 1s, 2s)이고,
+     * 쿨다운(기본 300초)이 errorType별 발송 빈도를 제한하므로 작은 풀로 충분하다.
+     * Dooray 장애로 큐(100)까지 차면 AbortPolicy로 거절하고, ErrorEventProcessor가 이를 잡아
+     * 쿨다운 을 해제한 뒤 failed 메트릭만 올린다 (수집/감지 경로는 영향받지 않는다)
+     */
+    @Bean(name = "alertExecutor")
+    public Executor alertExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("error-alert-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(20);
         executor.setTaskDecorator(new MdcTaskDecorator());
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.initialize();

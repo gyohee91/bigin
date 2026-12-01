@@ -17,7 +17,8 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * 반드시 ErrorEventProcessor(다른 Bean)에서 프록시를 통해 호출해야 @Async/@Retryable이 적용된다
+ * 반드시 ErrorEventProcessor(다른 Bean)에서 프록시를 통해 호출해야 @Retryable이 적용되며,
+ * alertExecutor 스레드 안에서 호출된다
  * (LoanLimitCounterService의 self-invocation 주의사항과 동일).
  *
  * <p>cooldown은 감지 시점에 이미 잡혀있다. 발송이 최종 실패였는데, cooldown을 그대로 두면
@@ -49,11 +50,13 @@ public class ErrorAlertService {
     }
 
     @Recover
-    public void recover(AlertSendException e, AlertMessage message) {
-        log.error("[ErrorMonitor] 알림 발송 최종 실패 - cooldown 해제. errorType={}", message.errorType(), e);
+    public void recover(Exception e, AlertMessage message) {
+        // 스택 트레이스에는 원인 예외(웹훅 URL 포함 가능)가 들어가므로 e를 로그에 넘기지 않는다.
+        String reason = e instanceof AlertSendException ? e.getMessage() : e.getClass().getSimpleName();
+        log.error("[ErrorMonitor] 알림 발송 최종 실패 - cooldown 해제. errorType={}, reason={}", message.errorType(), reason);
         detectionService.releaseCooldown(message.detection());
         metrics.alertFailed(ErrorTypes.categoryOf(message.errorType()));
-        this.saveHistory(message, AlertStatus.FAILED, null, e.getMessage());
+        this.saveHistory(message, AlertStatus.FAILED, null, reason);
     }
 
     private void saveHistory(AlertMessage message, AlertStatus status, Long latencyMs, String failReason) {

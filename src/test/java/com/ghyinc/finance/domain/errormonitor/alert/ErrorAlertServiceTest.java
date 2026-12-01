@@ -1,0 +1,147 @@
+package com.ghyinc.finance.domain.errormonitor.alert;
+
+import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
+import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionService;
+import com.ghyinc.finance.domain.errormonitor.entity.ErrorAlertHistory;
+import com.ghyinc.finance.domain.errormonitor.enums.AlertStatus;
+import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
+import com.ghyinc.finance.domain.errormonitor.repository.ErrorAlertHistoryRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.retry.annotation.EnableRetry;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+
+import java.time.Duration;
+import java.time.Instant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+
+@SpringJUnitConfig(ErrorAlertServiceTest.Config.class)
+@TestPropertySource(properties = "error-monitor.alert.retry-delay-ms=10")
+class ErrorAlertServiceTest {
+
+    @Configuration
+    @EnableRetry
+    static class Config {
+        @Bean AlertSender alertSender() {
+            return mock(AlertSender.class);
+        }
+        @Bean ErrorAlertHistoryRepository historyRepository() {
+            return mock(ErrorAlertHistoryRepository.class);
+        }
+        @Bean ErrorSpikeDetectionService detectionService() {
+            return mock(ErrorSpikeDetectionService.class);
+        }
+        @Bean ErrorMonitorMetrics metrics() {
+            return mock(ErrorMonitorMetrics.class);
+        }
+
+        @Bean
+        ErrorAlertService errorAlertService(AlertSender sender, ErrorAlertHistoryRepository repository,
+                                            ErrorSpikeDetectionService detectionService, ErrorMonitorMetrics metrics) {
+            return new ErrorAlertService(sender, repository, detectionService, metrics);
+        }
+    }
+
+    @Autowired ErrorAlertService errorAlertService;
+    @Autowired AlertSender alertSender;
+    @Autowired ErrorAlertHistoryRepository errorAlertHistoryRepository;
+    @Autowired ErrorSpikeDetectionService detectionService;
+    @Autowired ErrorMonitorMetrics metrics;
+
+    AlertMessage message;
+
+    @BeforeEach
+    void setUp() {
+        reset(alertSender, errorAlertHistoryRepository, detectionService, metrics);
+        DetectionResult detection = new DetectionResult(
+                DetectionResult.Decision.FIRED, "HTTP_5XX:NullPointerException", 12, 10, DetectedBy.REDIS, "token");
+        message = AlertMessage.builder()
+                .detection(detection)
+                .windowSeconds(60)
+                .occurredAt(Instant.now().minusSeconds(1))
+                .requestId("req-1")
+                .sampleMessage("boom")
+                .build();
+    }
+
+    private ErrorAlertHistory savedHistory() {
+        ArgumentCaptor<ErrorAlertHistory> captor = ArgumentCaptor.forClass(ErrorAlertHistory.class);
+        verify(errorAlertHistoryRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("첫 시도에 성공하면 한 번만 발송하고 SENT 이력과 지연을 기록한다")
+    void success_firstAttempt() {
+        errorAlertService.send(message);
+
+        verify(alertSender, times(1)).send(message);
+        verify(metrics).alertSent(eq("HTTP_5XX"), any(Duration.class));
+        verify(detectionService, never()).releaseCooldown(any());
+        assertThat(savedHistory().getStatus()).isEqualTo(AlertStatus.SENT);
+    }
+
+    @Test
+    @DisplayName("한 번 실패 후 재시도에서 성공하면 쿨다운을 유지한 채 SENT로 끝낸다")
+    void retry_thenSuccess() {
+        doThrow(new AlertSendException("일시 실패", null)).doNothing().when(alertSender).send(any());
+
+        errorAlertService.send(message);
+
+        verify(alertSender, times(2)).send(message);
+        verify(detectionService, never()).releaseCooldown(any());
+        verify(metrics, never()).alertFailed(any());
+        assertThat(savedHistory().getStatus()).isEqualTo(AlertStatus.SENT);
+    }
+
+    @Test
+    @DisplayName("3회 모두 실패이면 쿨다운을 해제하고 FAILED 이력을 남긴다")
+    void retry_exhausted_releaseCooldown() {
+        doThrow(new AlertSendException("Dooray 발송 실패: HTTP 500", null)).when(alertSender).send(message);
+
+        errorAlertService.send(message);
+
+        verify(alertSender, times(3)).send(message);
+        verify(detectionService).releaseCooldown(message.detection());
+        verify(metrics).alertFailed("HTTP_5XX");
+        verify(metrics, never()).alertSent(any(), any());
+        ErrorAlertHistory history = savedHistory();
+        assertThat(history.getStatus()).isEqualTo(AlertStatus.FAILED);
+        assertThat(history.getFailReason()).isEqualTo("Dooray 발송 실패: HTTP 500");
+    }
+
+    @Test
+    @DisplayName("AlertSendException이 아닌 예외도 복구 경로를 타고, 메시지 대신 클래스명만 기록한다")
+    void nonAlertSendException_isRecovered() {
+        doThrow(new IllegalStateException("https://hook.example/SECRET-TOKEN")).when(alertSender).send(any());
+
+        errorAlertService.send(message);
+
+        verify(detectionService).releaseCooldown(message.detection());
+        verify(metrics).alertFailed("HTTP_5XX");
+        ErrorAlertHistory errorAlertHistory = savedHistory();
+        assertThat(errorAlertHistory.getStatus()).isEqualTo(AlertStatus.FAILED);
+        assertThat(errorAlertHistory.getFailReason()).isEqualTo("IllegalStateException");
+        assertThat(errorAlertHistory.getFailReason()).doesNotContain("SECRET-TOKEN");
+    }
+
+    @Test
+    @DisplayName("발송은 성공했는데 이력 저장이 실패해도 재시도하지 않는다")
+    void historySaveFailure_doesNotRetry() {
+        when(errorAlertHistoryRepository.save(any())).thenThrow(new RuntimeException("DB DOWN"));
+
+        errorAlertService.send(message);
+
+        verify(alertSender, times(1)).send(message);
+        verify(detectionService, never()).releaseCooldown(any());
+    }
+}
