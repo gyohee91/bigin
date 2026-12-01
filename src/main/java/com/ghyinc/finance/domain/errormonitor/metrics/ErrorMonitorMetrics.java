@@ -24,6 +24,7 @@ public class ErrorMonitorMetrics {
     private final EnumCounters<ErrorCategory> suppressed;
     private final EnumCounters<ErrorCategory> sent;
     private final EnumCounters<ErrorCategory> failed;
+    private final EnumCounters<ErrorCategory> grouped;
     private final Counter dropped;
     private final Counter fallback;
     private final Timer detectionLatency;
@@ -40,6 +41,8 @@ public class ErrorMonitorMetrics {
                 ALERTS, "category", Tags.of("result", "sent"), ALERTS_DESC);
         this.failed = new EnumCounters<>(ErrorCategory.class, meterRegistry,
                 ALERTS, "category", Tags.of("result", "failed"), ALERTS_DESC);
+        this.grouped = new EnumCounters<>(ErrorCategory.class, meterRegistry,
+                ALERTS, "category", Tags.of("result", "grouped"), ALERTS_DESC);
 
         this.dropped = Counter.builder("error_monitor.events.dropped")
                 .description("errorEventExecutor 포화로 유실된 에러 이벤트 수").register(meterRegistry);
@@ -74,5 +77,12 @@ public class ErrorMonitorMetrics {
 
     public void fallback() {
         fallback.increment();
+    }
+
+    /**
+     * 윈도우 동안 개별 발송 대신 요약으로 묶인 알림 수
+     */
+    public void grouped(String category) {
+        grouped.increment(ErrorCategory.of(category));
     }
 }

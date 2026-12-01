@@ -3,6 +3,7 @@ package com.ghyinc.finance.domain.errormonitor.alert;
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestClientResponseException;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -32,6 +34,7 @@ public class DoorayAlertSender implements AlertSender {
 
     private static final String BOT_NAME = "bigin-error-monitor";
     private static final int SAMPLE_MAX_LENGTH = 200;
+    private static final int GROUP_LIST_LIMIT = 20;     // Dooray 메시지가 지나치게 길어지지 않도록
     private static final DateTimeFormatter TIME_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Seoul"));
 
@@ -79,6 +82,9 @@ public class DoorayAlertSender implements AlertSender {
     }
 
     static String toText(AlertMessage message) {
+        if (message.isGroup()) {
+            return toGroupText(message);
+        }
         DetectionResult detection = message.detection();
         StringBuilder text = new StringBuilder();
         text.append("[에러 급증 감지] ").append(detection.errorType()).append('\n')
@@ -95,6 +101,31 @@ public class DoorayAlertSender implements AlertSender {
                 sample = sample.substring(0, SAMPLE_MAX_LENGTH) + "...";
             }
             text.append("\n- 샘플: ").append(sample);
+        }
+        return text.toString();
+    }
+
+    static String toGroupText(AlertMessage message) {
+        List<AlertMessage> members = message.members();
+        int total = members.size() + message.omittedCount();
+        StringBuilder text = new StringBuilder();
+        text.append("[에러 급증 감지] ").append(ErrorTypes.categoryOf(message.errorType()))
+                .append(" - 직전 알림 이후 ").append(total).append("개 항목 추가\n")
+                .append("- 기준: 최근 ").append(message.windowSeconds()).append("초\n")
+                .append("- 최초 발생: ").append(TIME_FORMATTER.format(message.occurredAt())).append('\n')
+                .append("- 항목:");
+
+        members.stream().limit(GROUP_LIST_LIMIT).forEach(m -> text
+                .append("\n  · ").append(m.errorType())
+                .append(" (약 ").append(m.detection().estimatedCount()).append("건, 임계값 ")
+                .append(m.detection().threshold()).append(')'));
+
+        int hidden = total - Math.min(members.size(), GROUP_LIST_LIMIT);
+        if (hidden > 0) {
+            text.append("\n  · 외 ").append(hidden).append("개");
+        }
+        if (members.stream().anyMatch(m -> m.detection().detectedBy() == DetectedBy.DB_FALLBACK)) {
+            text.append("\n- 감지: 일부 DB_FALLBACK (Redis 장애, 지연 중복 가능)");
         }
         return text.toString();
     }

@@ -903,6 +903,8 @@ error-monitor:
     CLIENT: 30
   alert:
     retry-delay-ms: 1000
+    group-window-seconds: 10
+    group-max-members: 50
   dooray:
     enabled: false
     webhookUrl: ${DOORAY_WEBHOOK_URL:}

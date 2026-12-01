@@ -20,12 +20,22 @@ public class ErrorMonitorProperties {
     private int messageMaxLength = 500;
     private Map<String, Long> thresholds = new HashMap<>();
     private Dooray dooray = new Dooray();
+    private Alert alert = new Alert();
 
     @Getter
     @Setter
     public static class Dooray {
         private boolean enabled = false;
         private String webhookUrl;
+    }
+
+    @Getter
+    @Setter
+    public static class Alert {
+        /** 같은 카테고리의 알림을 묶는 시간(초). 첫 알림은 즉시 나가고, 이 시간동안 쌓인 것은 요약 1건으로 나간다. 0 이하면 묶지 않는다. */
+        private int groupWindowSeconds = 10;
+        /** 한 번의 요약에 담을 최대 errorType 수. 넘는 분은 "외 N개"로만 센다. */
+        private int groupMaxMembers = 50;
     }
 
     public long thresholdOf(String errorType) {
