@@ -1,5 +1,6 @@
 package com.ghyinc.finance.global.kafka.dlq;
 
+import com.ghyinc.finance.domain.errormonitor.service.ErrorEventRecorder;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqEvent;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqStatus;
 import com.ghyinc.finance.global.kafka.dlq.repository.DlqEventRepository;
@@ -13,10 +14,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.springframework.kafka.support.KafkaHeaders.TOPIC;
 
 @ExtendWith(MockitoExtension.class)
 class DlqEventConsumerTest {
@@ -29,8 +34,15 @@ class DlqEventConsumerTest {
     @Mock
     private DlqEventRepository dlqEventRepository;
 
+    @Mock
+    private ErrorEventRecorder recorder;
+
     private ConsumerRecord<String, String> buildRecord(String topic) {
         return new ConsumerRecord<>(topic, 0, 100L, "key", "payload");
+    }
+
+    private ConsumerRecord<String, String> record() {
+        return new ConsumerRecord<>(TOPIC, 1, 77L, "key", "payload");
     }
 
     @Test
@@ -104,5 +116,33 @@ class DlqEventConsumerTest {
         then(dlqEventRepository).should().save(captor.capture());
         assertThat(captor.getValue().getErrorType()).isEqualTo("java.lang.IllegalArgumentException");
         assertThat(captor.getValue().getStatus()).isEqualTo(DlqStatus.DEAD);
+    }
+
+    @Test
+    @DisplayName("DLT 메시지를 받으면 토픽/예외 정보를 에러 모니터링에 기록하고 DLQ 이력도 저장한다")
+    void recordsAndSaves() {
+        dlqEventConsumer.consume("payload", record(), "java.lang.IllegalStateException", "org.spring.Wrapper", "boom");
+
+        verify(recorder).recordDlq(TOPIC, "java.lang.IllegalStateException", "boom");
+        verify(dlqEventRepository).save(any(DlqEvent.class));
+    }
+
+    @Test
+    @DisplayName("cause 헤더가 없으면 최상위 예외 클래스로 기록한다")
+    void fallsBackToTopLevelException() {
+        dlqEventConsumer.consume("payload", record(), null, "org.spring.Wrapper", "boom");
+
+        verify(recorder).recordDlq(TOPIC, "org.spring.Wrapper", "boom");
+    }
+
+    @Test
+    @DisplayName("DLQ 이력 저장이 실패해도 에러 이벤트는 이미 기록되어 있다")
+    void recordedEvenWhenSaveFails() {
+        doThrow(new IllegalStateException("db down")).when(dlqEventRepository).save(any(DlqEvent.class));
+
+        assertThatThrownBy(() -> dlqEventConsumer.consume("payload", record(), "x.Y", null, "boom"))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(recorder).recordDlq(TOPIC, "x.Y", "boom");
     }
 }

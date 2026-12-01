@@ -1,6 +1,9 @@
 package com.ghyinc.finance.global.exception;
 
+import com.ghyinc.finance.domain.errormonitor.service.ErrorEventRecorder;
 import com.ghyinc.finance.global.common.ErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.InvalidRequestException;
 import org.springframework.http.HttpStatus;
@@ -20,14 +23,30 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
+    private final ErrorEventRecorder errorEventRecorder;
+
+    /**
+     * 5xx 응답을 에러 모니터링에 기록한다.
+     * path는 쿼리스트링/토큰에 섞이지 않도록 getRequestURI()만 쓴다.
+     * 예외 처리 중에 모니터링이 또 예외를 내면 안 되므로 어떤 경우에도 삼킨다.
+     */
+    private void recordServerError(Throwable e, HttpStatus status, HttpServletRequest request) {
+        try {
+            errorEventRecorder.recordServerError(e, status.value(), request.getRequestURI());
+        } catch (Throwable t) {
+            log.warn("[ErrorMonitor] 5xx 기록 실패: {}", t.toString());
+        }
+    }
 
     /**
      * 암호화 처리 오류
      */
     @ExceptionHandler(CryptoException.class)
-    public ResponseEntity<ErrorResponse> handleCryptoException(CryptoException e) {
+    public ResponseEntity<ErrorResponse> handleCryptoException(CryptoException e, HttpServletRequest request) {
         log.warn("CryptoException: {}", e.getMessage());
+        recordServerError(e, HttpStatus.INTERNAL_SERVER_ERROR, request);
 
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -50,8 +69,9 @@ public class GlobalExceptionHandler {
      *  외부 API 5xx 에러
      */
     @ExceptionHandler(HttpServerErrorException.class)
-    public ResponseEntity<ErrorResponse> handleHttpServerErrorException(HttpServerErrorException e) {
+    public ResponseEntity<ErrorResponse> handleHttpServerErrorException(HttpServerErrorException e, HttpServletRequest request) {
         log.error("HttpServerErrorException: {}", e.getMessage(), e);
+        recordServerError(e, HttpStatus.BAD_GATEWAY, request);
 
         return ResponseEntity
                 .status(HttpStatus.BAD_GATEWAY)
@@ -62,8 +82,9 @@ public class GlobalExceptionHandler {
      *  외부 API 연결 실패
      */
     @ExceptionHandler(ResourceAccessException.class)
-    public ResponseEntity<ErrorResponse> handleResourceAccessException(ResourceAccessException e) {
+    public ResponseEntity<ErrorResponse> handleResourceAccessException(ResourceAccessException e, HttpServletRequest request) {
         log.error("ResourceAccessException: {}", e.getMessage(), e);
+        recordServerError(e, HttpStatus.SERVICE_UNAVAILABLE, request);
 
         return ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -92,8 +113,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(LockUnavailableException.class)
-    public ResponseEntity<ErrorResponse> handleLockUnavailableException(LockUnavailableException e) {
+    public ResponseEntity<ErrorResponse> handleLockUnavailableException(LockUnavailableException e, HttpServletRequest request) {
         log.warn("LockUnavailableException: {}", e.getMessage());
+        recordServerError(e, HttpStatus.SERVICE_UNAVAILABLE, request);
 
         return ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -104,8 +126,9 @@ public class GlobalExceptionHandler {
      * loanLimitExecutor 포화 - 서버 과부하로 요청을 측시 수용할 수 없음
      */
     @ExceptionHandler(RejectedExecutionException.class)
-    public ResponseEntity<ErrorResponse> handleRejectedExecutionException(RejectedExecutionException e) {
+    public ResponseEntity<ErrorResponse> handleRejectedExecutionException(RejectedExecutionException e, HttpServletRequest request) {
         log.warn("RejectedExecutionException: {}", e.getMessage());
+        recordServerError(e, HttpStatus.SERVICE_UNAVAILABLE, request);
 
         return ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -120,8 +143,9 @@ public class GlobalExceptionHandler {
      * JpaTransactionManager가 EntityManager/트랜잭션을 열지 못한 경우
      */
     @ExceptionHandler(CannotCreateTransactionException.class)
-    public ResponseEntity<ErrorResponse> handleCannotCreateTransactionException(CannotCreateTransactionException e) {
+    public ResponseEntity<ErrorResponse> handleCannotCreateTransactionException(CannotCreateTransactionException e, HttpServletRequest request) {
         log.error("CannotCreateTransactionException (DB 커넥션 풀 고갈 추정): {}", e.getMessage(), e);
+        recordServerError(e, HttpStatus.SERVICE_UNAVAILABLE, request);
 
         return ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -178,12 +202,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleException(Exception e) {
+    public ResponseEntity<ErrorResponse> handleException(Exception e, HttpServletRequest request) {
         if(e instanceof AsyncRequestNotUsableException) {
             return ResponseEntity.noContent().build();
         }
 
         log.error("Exception: {}", e.getMessage(), e);
+        recordServerError(e, HttpStatus.INTERNAL_SERVER_ERROR, request);
 
         return ResponseEntity.internalServerError()
                 .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(), e.getMessage()));
