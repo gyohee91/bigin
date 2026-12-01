@@ -134,7 +134,7 @@ public class GlobalExceptionHandler {
      * 호출량이 많은 API라 스택트레이스 없이 한 줄만 남긴다.
      */
     @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<ErrorResponse> handleHandlerMethodValidation(HandlerMethodValidationException e) {
+    public ResponseEntity<ErrorResponse> handleHandlerMethodValidationException(HandlerMethodValidationException e) {
         String message = e.getParameterValidationResults().stream()
                 .flatMap(result -> result.getResolvableErrors().stream()
                         .map(error -> result.getMethodParameter().getParameterName() + ": " + error.getDefaultMessage()))
@@ -148,7 +148,7 @@ public class GlobalExceptionHandler {
      * 숫자 파라미터에 문자열이 오는 등 타입 변환 실패. (캐치율이 먼저 잡아 500이 되던 것을 400으로)
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+    public ResponseEntity<ErrorResponse> handleTypeMismatchException(MethodArgumentTypeMismatchException e) {
         log.warn("요청 파라미터 타입 오류: {}={}", e.getName(), e.getValue());
 
         return ResponseEntity.badRequest()
@@ -161,6 +161,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InquiryRequestException.class)
     public ResponseEntity<ErrorResponse> handleInquiryRequestException(InquiryRequestException e) {
         log.warn("{}: {}", e.getClass().getSimpleName(), e.getMessage());
+
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.getReasonPhrase(), e.getMessage()));
+    }
+
+    /**
+     * 에러 추이 조회의 구간/버킷 범위 오류
+     */
+    @ExceptionHandler(ErrorTrendRequestException.class)
+    public ResponseEntity<ErrorResponse> handleErrorTrendRequestException(ErrorTrendRequestException e) {
+        log.warn("ErrorTrendRequestException: {}", e.getMessage());
 
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.getReasonPhrase(), e.getMessage()));
