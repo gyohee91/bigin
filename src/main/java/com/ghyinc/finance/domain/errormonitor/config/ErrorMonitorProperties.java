@@ -19,8 +19,10 @@ public class ErrorMonitorProperties {
     private int fallbackQueryIntervalSeconds = 10;
     private int messageMaxLength = 500;
     private Map<String, Long> thresholds = new HashMap<>();
+
     private Dooray dooray = new Dooray();
     private Alert alert = new Alert();
+    private Persist persist = new Persist();
 
     @Getter
     @Setter
@@ -36,6 +38,17 @@ public class ErrorMonitorProperties {
         private int groupWindowSeconds = 10;
         /** 한 번의 요약에 담을 최대 errorType 수. 넘는 분은 "외 N개"로만 센다. */
         private int groupMaxMembers = 50;
+    }
+
+    @Getter
+    @Setter
+    public static class Persist {
+        /** 저장 대기 큐 용량. 가득 차면 새 이벤트의 이력은 버린다 (감지/알림에는 영향 없음) */
+        private int queueCapacity = 10_000;
+        /** 한 번의 saveAll()에 담는 최대 건수 */
+        private int batchSize = 200;
+        /** 큐를 비우는 주기(ms) */
+        private long flushIntervalMs = 1_000;
     }
 
     public long thresholdOf(String errorType) {

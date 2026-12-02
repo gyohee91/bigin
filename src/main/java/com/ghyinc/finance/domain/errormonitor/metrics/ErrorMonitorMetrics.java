@@ -3,13 +3,11 @@ package com.ghyinc.finance.domain.errormonitor.metrics;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorCategory;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
 import com.ghyinc.finance.global.metrics.EnumCounters;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Tags;
-import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.*;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Queue;
 
 /**
  * 이미지의 "측정 항목"을 Prometheus로 노출한다.
@@ -28,11 +26,15 @@ public class ErrorMonitorMetrics {
     private final Counter dropped;
     private final Counter fallback;
     private final Timer detectionLatency;
+    private final MeterRegistry meterRegistry;
+    private final Counter persistDropped;
+    private final Counter persistFailed;
 
     private static final String ALERTS = "error_monitor.alerts";
     private static final String ALERTS_DESC = "에러 알림 처리 결과(억제/발송/실패)";
 
     public ErrorMonitorMetrics(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
         this.received = new EnumCounters<>(ErrorSource.class, meterRegistry,
                 "error_monitor.events.received", "source", Tags.empty(), "수집된 에러 이벤트 수");
         this.suppressed = new EnumCounters<>(ErrorCategory.class, meterRegistry,
@@ -51,6 +53,12 @@ public class ErrorMonitorMetrics {
         this.detectionLatency = Timer.builder("error_monitor.detection.latency")
                 .description("임계값 초과로 이벤트 발생 → 알림 발송 완료까지")
                 .publishPercentiles(0.5, 0.95, 0.99)
+                .register(meterRegistry);
+        this.persistDropped = Counter.builder("error-monitor.persist.dropped")
+                .description("저장 큐 포화로 유실된 에러 이력 수")
+                .register(meterRegistry);
+        this.persistFailed = Counter.builder("error-monitor.persist.failed")
+                .description("배치 저장 실패로 유실된 에러 이력 수")
                 .register(meterRegistry);
     }
 
@@ -84,5 +92,22 @@ public class ErrorMonitorMetrics {
      */
     public void grouped(String category) {
         grouped.increment(ErrorCategory.of(category));
+    }
+
+    public void persistDropped() {
+        persistDropped.increment();
+    }
+
+    public void persistFailed(int count) {
+        persistFailed.increment(count);
+    }
+
+    /**
+     * 저장 대기 큐 깊이 게이지. 큐를 강하게 참조하는 쪽(ErrorEventWriter)이 수명을 가진다.
+     */
+    public void bindPersistQueue(Queue<?> queue) {
+        Gauge.builder("error_monitor.persist.queue.size", queue, Queue::size)
+                .description("저장 대기 중인 에러 이력 수")
+                .register(meterRegistry);
     }
 }

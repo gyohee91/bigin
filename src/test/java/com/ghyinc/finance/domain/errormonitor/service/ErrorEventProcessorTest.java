@@ -10,7 +10,6 @@ import com.ghyinc.finance.domain.errormonitor.entity.ErrorEvent;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
-import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +29,7 @@ class ErrorEventProcessorTest {
 
     @Mock AlertDispatcher alertDispatcher;
     @Mock ErrorSpikeDetectionService detectionService;
-    @Mock ErrorEventRepository errorEventRepository;
+    @Mock ErrorEventWriter errorEventWriter;
     @Mock ErrorMonitorMetrics metrics;
 
     ErrorMonitorProperties properties = new ErrorMonitorProperties();
@@ -39,7 +38,7 @@ class ErrorEventProcessorTest {
 
     @BeforeEach
     void setUp() {
-        processor = new ErrorEventProcessor(alertDispatcher, detectionService, errorEventRepository, properties, metrics);
+        processor = new ErrorEventProcessor(alertDispatcher, detectionService, properties, metrics, errorEventWriter);
         command = ErrorEventCommand.of(ERROR_TYPE, ErrorSource.HTTP, 500, "/api/x", "boom");
     }
 
@@ -61,7 +60,7 @@ class ErrorEventProcessorTest {
         assertThat(captor.getValue().errorType()).isEqualTo(ERROR_TYPE);
         assertThat(captor.getValue().detection()).isSameAs(fired);
         assertThat(captor.getValue().windowSeconds()).isEqualTo(properties.getWindowSeconds());
-        verify(errorEventRepository).save(any(ErrorEvent.class));
+        verify(errorEventWriter).enqueue(any(ErrorEvent.class));
     }
 
     @Test
@@ -74,7 +73,7 @@ class ErrorEventProcessorTest {
         assertThatCode(() -> processor.process(command)).doesNotThrowAnyException();
 
         verify(detectionService).releaseCooldown(fired);
-        verify(errorEventRepository).save(any(ErrorEvent.class));
+        verify(errorEventWriter).enqueue(any(ErrorEvent.class));
     }
 
     @Test
@@ -86,7 +85,7 @@ class ErrorEventProcessorTest {
 
         verify(metrics).suppressed("HTTP_5XX");
         verifyNoInteractions(alertDispatcher);
-        verify(errorEventRepository).save(any(ErrorEvent.class));
+        verify(errorEventWriter).enqueue(any(ErrorEvent.class));
     }
 
     @Test
@@ -97,7 +96,7 @@ class ErrorEventProcessorTest {
         processor.process(command);
 
         verifyNoInteractions(alertDispatcher);
-        verify(errorEventRepository).save(any(ErrorEvent.class));
+        verify(errorEventWriter).enqueue(any(ErrorEvent.class));
     }
 
     @Test
@@ -108,14 +107,14 @@ class ErrorEventProcessorTest {
         assertThatCode(() -> processor.process(command)).doesNotThrowAnyException();
 
         verifyNoInteractions(alertDispatcher);
-        verify(errorEventRepository).save(any(ErrorEvent.class));
+        verify(errorEventWriter).enqueue(any(ErrorEvent.class));
     }
 
     @Test
     @DisplayName("이력 저장이 실패해도 예외가 전파되지 않는다")
     void saveThrows_isSwallowed() {
         when(detectionService.detect(any(), any())).thenReturn(decision(Decision.NORMAL));
-        doThrow(new RuntimeException("db down")).when(errorEventRepository).save(any());
+        doThrow(new RuntimeException("db down")).when(errorEventWriter).enqueue(any());
 
         assertThatCode(() -> processor.process(command)).doesNotThrowAnyException();
     }

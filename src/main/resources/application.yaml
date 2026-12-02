@@ -908,6 +908,10 @@ error-monitor:
   dooray:
     enabled: false
     webhookUrl: ${DOORAY_WEBHOOK_URL:}
+  persist:
+    queue-capacity: 10000
+    batch-size: 200
+    flush-interval-ms: 1000
 
 polling:
   read-model:
