@@ -1,6 +1,7 @@
 package com.ghyinc.finance.domain.errormonitor.repository;
 
 import com.ghyinc.finance.domain.errormonitor.entity.ErrorEvent;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -40,4 +41,10 @@ public interface ErrorEventRepository extends JpaRepository<ErrorEvent, Long> {
             @Param("errorType") String errorType,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
+
+    /**
+     * 보존 기간이 지난 행의 id를 오래된 순으로 가져온다. 배치 삭제용
+     */
+    @Query("SELECT t.id FROM ErrorEvent t WHERE t.occurredAt < :cutoff ORDER BY t.id")
+    List<Long> findIdsOccurredBefore(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 }

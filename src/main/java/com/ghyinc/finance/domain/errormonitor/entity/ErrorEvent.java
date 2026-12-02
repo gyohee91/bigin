@@ -17,7 +17,10 @@ import java.time.ZoneId;
  */
 @Entity
 @Table(
-        indexes = @Index(name = "idx_error_event_type_occurred", columnList = "error_type, occurred_at")
+        indexes = {
+                @Index(name = "idx_error_event_type_occurred", columnList = "error_type, occurred_at"),
+                @Index(name = "idx_error_event_occurred", columnList = "occurred_at")
+        }
 )
 @Getter
 @Builder

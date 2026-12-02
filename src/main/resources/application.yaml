@@ -912,6 +912,13 @@ error-monitor:
     queue-capacity: 10000
     batch-size: 200
     flush-interval-ms: 1000
+  retention:
+    enabled: true
+    event-days: 7
+    alert-history-days: 30
+    batch-size: 500
+    max-batches-per-run: 1000
+    cron: "0 30 3 * * *"    # 매일 03:30 (Asia/Seoul)
 
 polling:
   read-model:

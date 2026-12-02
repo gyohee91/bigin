@@ -31,6 +31,7 @@ class ErrorEventProcessorTest {
     @Mock ErrorSpikeDetectionService detectionService;
     @Mock ErrorEventWriter errorEventWriter;
     @Mock ErrorMonitorMetrics metrics;
+    @Mock ErrorEventSampler sampler;
 
     ErrorMonitorProperties properties = new ErrorMonitorProperties();
     ErrorEventProcessor processor;
@@ -38,8 +39,9 @@ class ErrorEventProcessorTest {
 
     @BeforeEach
     void setUp() {
-        processor = new ErrorEventProcessor(alertDispatcher, detectionService, properties, metrics, errorEventWriter);
+        processor = new ErrorEventProcessor(alertDispatcher, detectionService, properties, metrics, errorEventWriter, sampler);
         command = ErrorEventCommand.of(ERROR_TYPE, ErrorSource.HTTP, 500, "/api/x", "boom");
+        lenient().when(sampler.shouldPersist(any())).thenReturn(true);
     }
 
     private DetectionResult decision(Decision decision) {
@@ -117,5 +119,30 @@ class ErrorEventProcessorTest {
         doThrow(new RuntimeException("db down")).when(errorEventWriter).enqueue(any());
 
         assertThatCode(() -> processor.process(command)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("상한을 넘어 샘플링되면 이력은 저장하지 않고 sampled_out으로 센다 (감지/억제 경로는 그대로)")
+    void sampledOut_skipsPersistence() {
+        when(detectionService.detect(any(), any())).thenReturn(decision(Decision.NORMAL));
+        when(sampler.shouldPersist(ERROR_TYPE)).thenReturn(false);
+
+        processor.process(command);
+
+        verify(metrics).persistSampledOut();
+        verify(errorEventWriter, never()).enqueue(any(ErrorEvent.class));
+    }
+
+    @Test
+    @DisplayName("알림을 일으킨 FIRED 이벤트는 상한을 넘어도 항상 저장한다")
+    void firedIsAlwaysPersisted() {
+        when(detectionService.detect(any(), any())).thenReturn(decision(Decision.FIRED));
+        when(sampler.shouldPersist(ERROR_TYPE)).thenReturn(false);
+
+        processor.process(command);
+
+        verify(alertDispatcher).dispatch(any(AlertMessage.class));
+        verify(errorEventWriter).enqueue(any(ErrorEvent.class));
+        verify(metrics, never()).persistSampledOut();
     }
 }

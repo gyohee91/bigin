@@ -29,6 +29,7 @@ public class ErrorMonitorMetrics {
     private final MeterRegistry meterRegistry;
     private final Counter persistDropped;
     private final Counter persistFailed;
+    private final Counter persistSampledOut;
 
     private static final String ALERTS = "error_monitor.alerts";
     private static final String ALERTS_DESC = "에러 알림 처리 결과(억제/발송/실패)";
@@ -59,6 +60,9 @@ public class ErrorMonitorMetrics {
                 .register(meterRegistry);
         this.persistFailed = Counter.builder("error_monitor.persist.failed")
                 .description("배치 저장 실패로 유실된 에러 이력 수")
+                .register(meterRegistry);
+        this.persistSampledOut = Counter.builder("error_monitor.persist.sampled_out")
+                .description("샘플링 상한 초과로 저장하지 않은 에러 이력 수")
                 .register(meterRegistry);
     }
 
@@ -100,6 +104,17 @@ public class ErrorMonitorMetrics {
 
     public void persistFailed(int count) {
         persistFailed.increment(count);
+    }
+
+    public void persistSampledOut() {
+        persistSampledOut.increment();
+    }
+
+    /**
+     * 보존 기간 만료로 삭제한 행 수. table = event | alert_history
+     */
+    public void retentionDeleted(String table, int count) {
+        meterRegistry.counter("error_monitor.retention.deleted", "table", table).increment(count);
     }
 
     /**
