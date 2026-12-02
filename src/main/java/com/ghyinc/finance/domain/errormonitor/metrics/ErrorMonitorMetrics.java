@@ -54,10 +54,10 @@ public class ErrorMonitorMetrics {
                 .description("임계값 초과로 이벤트 발생 → 알림 발송 완료까지")
                 .publishPercentiles(0.5, 0.95, 0.99)
                 .register(meterRegistry);
-        this.persistDropped = Counter.builder("error-monitor.persist.dropped")
+        this.persistDropped = Counter.builder("error_monitor.persist.dropped")
                 .description("저장 큐 포화로 유실된 에러 이력 수")
                 .register(meterRegistry);
-        this.persistFailed = Counter.builder("error-monitor.persist.failed")
+        this.persistFailed = Counter.builder("error_monitor.persist.failed")
                 .description("배치 저장 실패로 유실된 에러 이력 수")
                 .register(meterRegistry);
     }
