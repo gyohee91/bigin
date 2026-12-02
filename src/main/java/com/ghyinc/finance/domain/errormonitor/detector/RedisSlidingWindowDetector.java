@@ -2,6 +2,7 @@ package com.ghyinc.finance.domain.errormonitor.detector;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -9,7 +10,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -89,7 +89,7 @@ public class RedisSlidingWindowDetector implements ErrorSpikeDetector {
         );
 
         // 파이프라인/트랜잭션 컨텍스트이거나 비정상 응답 - 호출부(CB)가 Redis 실패로 보고 DB Fallback으로 넘어가게 한다
-        if (Objects.isNull(result) || result.size() < 2) {
+        if (result == null || result.size() < 2) {
             throw new IllegalStateException("Redis 감지 스크립트 응답이 비정상입니다. result=" + result);
         }
 
@@ -97,9 +97,9 @@ public class RedisSlidingWindowDetector implements ErrorSpikeDetector {
         long estimated = ((Number) result.get(1)).longValue();
 
         return switch (code) {
-            case NORMAL -> new DetectionResult(DetectionResult.Decision.NORMAL, errorType, estimated, threshold, DetectedBy.REDIS, null);
-            case FIRED -> new DetectionResult(DetectionResult.Decision.FIRED, errorType, estimated, threshold, DetectedBy.REDIS, token);
-            case SUPPRESSED -> new DetectionResult(DetectionResult.Decision.SUPPRESSED, errorType, estimated, threshold, DetectedBy.REDIS, null);
+            case NORMAL -> new DetectionResult(Decision.NORMAL, errorType, estimated, threshold, DetectedBy.REDIS, null);
+            case FIRED -> new DetectionResult(Decision.FIRED, errorType, estimated, threshold, DetectedBy.REDIS, token);
+            case SUPPRESSED -> new DetectionResult(Decision.SUPPRESSED, errorType, estimated, threshold, DetectedBy.REDIS, null);
             default -> throw new IllegalStateException("알 수 없는 감지 결과 코드: " + code);
         };
     }
