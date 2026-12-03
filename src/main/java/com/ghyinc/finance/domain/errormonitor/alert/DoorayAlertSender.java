@@ -3,6 +3,7 @@ package com.ghyinc.finance.domain.errormonitor.alert;
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,7 +16,6 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +36,7 @@ public class DoorayAlertSender implements AlertSender {
     private static final int SAMPLE_MAX_LENGTH = 200;
     private static final int GROUP_LIST_LIMIT = 20;     // Dooray 메시지가 지나치게 길어지지 않도록
     private static final DateTimeFormatter TIME_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Seoul"));
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ErrorMonitorTime.ZONE);
 
     @Autowired
     public DoorayAlertSender(ErrorMonitorProperties properties) {

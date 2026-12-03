@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorAlertHistoryRepository;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -12,10 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.*;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -34,14 +32,15 @@ public class ErrorHistoryPurger {
     private final ErrorAlertHistoryRepository errorAlertHistoryRepository;
     private final ErrorMonitorProperties properties;
     private final ErrorMonitorMetrics metrics;
+    private final Clock clock;
 
     public record PurgeResult(int events, int alertHistories) {}
 
-    @Scheduled(cron = "${error-monitor.retention.cron:0 30 3 * * *}", zone = "Asia/Seoul")
+    @Scheduled(cron = "${error-monitor.retention.cron:0 30 3 * * *}", zone = ErrorMonitorTime.ZONE_ID)
     @SchedulerLock(name = "ErrorHistoryPurger_purge", lockAtLeastFor = "1m", lockAtMostFor = "30m")
     public void purgeScheduled() {
         if (!properties.getRetention().isEnabled()) return;
-        PurgeResult purgeResult = this.purge(Instant.now());
+        PurgeResult purgeResult = this.purge(clock.instant());
         log.info("[ErrorMonitor] 이력 보존 정리 완료. error_event={}건, error_alert_history={}건",
                 purgeResult.events(), purgeResult.alertHistories());
     }
@@ -92,9 +91,9 @@ public class ErrorHistoryPurger {
     }
 
     /**
-     * 이력 시각(LocalDateTime, 시스템 기본 존)과 같은 기준으로 만든 컷오프
+     * 이력 시각(LocalDateTime)과 같은 기준(ErrorMonitorTime.ZONE)으로 만든 컷오프
      */
     private static LocalDateTime cutoff(Instant now, int days) {
-        return LocalDateTime.ofInstant(now.minus(Duration.ofDays(days)), ZoneId.systemDefault());
+        return ErrorMonitorTime.toLocal(now.minus(Duration.ofDays(days)));
     }
 }

@@ -5,6 +5,7 @@ import com.ghyinc.finance.global.common.LoggingConstants;
 import lombok.Builder;
 import org.slf4j.MDC;
 
+import java.time.Clock;
 import java.time.Instant;
 
 @Builder
@@ -17,7 +18,7 @@ public record ErrorEventCommand(
         String requestId,
         Instant occurredAt
 ) {
-    public static ErrorEventCommand of(String errorType, ErrorSource source, Integer httpStatus, String path, String message) {
+    public static ErrorEventCommand of(Clock clock, String errorType, ErrorSource source, Integer httpStatus, String path, String message) {
         return ErrorEventCommand.builder()
                 .errorType(errorType)
                 .source(source)
@@ -25,7 +26,11 @@ public record ErrorEventCommand(
                 .path(path)
                 .message(message)
                 .requestId(MDC.get(LoggingConstants.REQUEST_ID_KEY))
-                .occurredAt(Instant.now())
+                .occurredAt(clock.instant())
                 .build();
+    }
+
+    public static ErrorEventCommand of(String errorType, ErrorSource source, Integer httpStatus, String path, String message) {
+        return of(Clock.systemUTC(), errorType, source, httpStatus, path, message);
     }
 }

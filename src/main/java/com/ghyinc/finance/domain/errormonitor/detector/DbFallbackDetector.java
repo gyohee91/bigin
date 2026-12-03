@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +13,6 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -104,8 +104,7 @@ public class DbFallbackDetector implements ErrorSpikeDetector {
 
     private SnapShot takeSnapShot(String errorType, Instant occurredAt) {
         try {
-            LocalDateTime from = LocalDateTime.ofInstant(
-                    occurredAt.minusSeconds(properties.getWindowSeconds()), ZoneId.systemDefault());
+            LocalDateTime from = ErrorMonitorTime.toLocal(occurredAt.minusSeconds(properties.getWindowSeconds()));
             return SnapShot.of(errorEventRepository.countByErrorTypeAndOccurredAtGreaterThanEqual(errorType, from));
         } catch (Exception e) {
             // DB까지 죽은 상황 - 이번 주기 동안은 관측 카운터만으로 판단하고, 주기가 끝날 때까지 재조회하지 않는다.

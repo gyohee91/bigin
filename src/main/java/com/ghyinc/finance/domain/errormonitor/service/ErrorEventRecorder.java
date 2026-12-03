@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.util.Set;
 import java.util.concurrent.Executor;
 
@@ -24,6 +25,7 @@ public class ErrorEventRecorder {
     private final ErrorEventProcessor processor;
     private final ErrorMonitorProperties properties;
     private final ErrorMonitorMetrics metrics;
+    private final Clock clock;
 
     /** 모니터링 파이프라인 자체의 CB는 기록하지 않는다 (재귀 방지) */
     private static final Set<String> EXCLUDED_CIRCUIT_BREAKERS = Set.of(ErrorSpikeDetectionService.REDIS_CB_NAME);
@@ -32,37 +34,43 @@ public class ErrorEventRecorder {
             @Qualifier("errorEventExecutor") Executor errorEventExecutor,
             ErrorEventProcessor processor,
             ErrorMonitorProperties properties,
-            ErrorMonitorMetrics metrics
+            ErrorMonitorMetrics metrics,
+            Clock clock
     ) {
         this.errorEventExecutor = errorEventExecutor;
         this.processor = processor;
         this.properties = properties;
         this.metrics = metrics;
+        this.clock = clock;
     }
 
     public void recordServerError(Throwable e, int httpStatus, String path) {
-        this.record(ErrorEventCommand.of(ErrorTypes.serverError(e), ErrorSource.HTTP, httpStatus, path, e.getMessage()));
+        this.record(this.command(ErrorTypes.serverError(e), ErrorSource.HTTP, httpStatus, path, e.getMessage()));
     }
 
     public void recordCircuitOpen(String circuitBreakerName) {
         if (EXCLUDED_CIRCUIT_BREAKERS.contains(circuitBreakerName))
             return;
-        this.record(ErrorEventCommand.of(ErrorTypes.circuitOpen(circuitBreakerName), ErrorSource.CIRCUIT_BREAKER,
+        this.record(this.command(ErrorTypes.circuitOpen(circuitBreakerName), ErrorSource.CIRCUIT_BREAKER,
                 null, null, "CircuitBreaker OPEN: " + circuitBreakerName));
     }
 
     public void recordRetryExhausted(String retryName, Throwable last) {
-        this.record(ErrorEventCommand.of(ErrorTypes.retryExhausted(retryName), ErrorSource.RETRY,
+        this.record(this.command(ErrorTypes.retryExhausted(retryName), ErrorSource.RETRY,
                 null, null, last == null ? null : last.getMessage()));
     }
 
     public void recordDlq(String dlqTopic, String exceptionClass, String exceptionMessage) {
-        this.record(ErrorEventCommand.of(ErrorTypes.dlq(dlqTopic), ErrorSource.DLQ,
+        this.record(this.command(ErrorTypes.dlq(dlqTopic), ErrorSource.DLQ,
                 null, null, exceptionClass + ": " + exceptionMessage));
     }
 
     public void recordClient(String errorCode, String message, String path) {
-        this.record(ErrorEventCommand.of(ErrorTypes.client(errorCode), ErrorSource.CLIENT, null, path, message));
+        this.record(this.command(ErrorTypes.client(errorCode), ErrorSource.CLIENT, null, path, message));
+    }
+
+    private ErrorEventCommand command(String errorType, ErrorSource source, Integer httpStatus, String path, String message) {
+        return ErrorEventCommand.of(clock, errorType, source, httpStatus, path, message);
     }
 
     void record(ErrorEventCommand command) {

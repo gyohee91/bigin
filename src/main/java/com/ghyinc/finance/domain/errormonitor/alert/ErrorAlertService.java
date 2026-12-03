@@ -13,6 +13,7 @@ import org.springframework.retry.annotation.Recover;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -33,6 +34,7 @@ public class ErrorAlertService {
     private final ErrorAlertHistoryRepository errorAlertHistoryRepository;
     private final ErrorSpikeDetectionService detectionService;
     private final ErrorMonitorMetrics metrics;
+    private final Clock clock;
 
     @Retryable(
             retryFor = Exception.class,
@@ -43,7 +45,7 @@ public class ErrorAlertService {
     public void send(AlertMessage message) {
         sender.send(message);
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         // 감지 지연 매트릭은 알림 1건당 1회 (요약이면 가장 이른 발생 시각 기준 = 묶기로 늘어난 지연 포함)
         Duration latency = Duration.between(message.occurredAt(), now);
         metrics.alertSent(ErrorTypes.categoryOf(message.errorType()), latency);

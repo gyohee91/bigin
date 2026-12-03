@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorAlertHistoryRepository;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,10 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.*;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,7 +36,8 @@ class ErrorHistoryPurgerTest {
     @BeforeEach
     void setUp() {
         properties.getRetention().setBatchSize(2);
-        purger = new ErrorHistoryPurger(errorEventRepository, errorAlertHistoryRepository, properties, metrics);
+        purger = new ErrorHistoryPurger(errorEventRepository, errorAlertHistoryRepository, properties, metrics,
+                Clock.fixed(NOW, ErrorMonitorTime.ZONE));
     }
 
     @Test
@@ -71,9 +70,9 @@ class ErrorHistoryPurgerTest {
         verify(errorEventRepository).findIdsOccurredBefore(event.capture(), any(Pageable.class));
         verify(errorAlertHistoryRepository).findIdsCreatedBefore(history.capture(), any(Pageable.class));
         assertThat(event.getValue())
-                .isEqualTo(LocalDateTime.ofInstant(NOW.minus(Duration.ofDays(7)), ZoneId.systemDefault()));
+                .isEqualTo(LocalDateTime.ofInstant(NOW.minus(Duration.ofDays(7)), ErrorMonitorTime.ZONE));
         assertThat(history.getValue())
-                .isEqualTo(LocalDateTime.ofInstant(NOW.minus(Duration.ofDays(30)), ZoneId.systemDefault()));
+                .isEqualTo(LocalDateTime.ofInstant(NOW.minus(Duration.ofDays(30)), ErrorMonitorTime.ZONE));
     }
 
     @Test

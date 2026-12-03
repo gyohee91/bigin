@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -25,6 +26,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ErrorTrendService {
     private final ErrorEventRepository errorEventRepository;
+    private final Clock clock;
 
     private static final Duration DEFAULT_RANGE = Duration.ofHours(1);
     private static final Duration MAX_RANGE = Duration.ofHours(24);
@@ -42,7 +44,7 @@ public class ErrorTrendService {
     public ErrorTrendResponse getTrend(LocalDateTime from, LocalDateTime to,
                                        int bucketSeconds,
                                        String errorType, int top) {
-        LocalDateTime resolvedTo = (to != null) ? to : LocalDateTime.now();
+        LocalDateTime resolvedTo = (to != null) ? to : LocalDateTime.now(clock);
         LocalDateTime resolvedFrom = (from != null) ? from : resolvedTo.minus(DEFAULT_RANGE);
 
         Window window = Window.of(resolvedFrom, resolvedTo, bucketSeconds);

@@ -3,15 +3,18 @@ package com.ghyinc.finance.domain.errormonitor.service;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorTrendResponse;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import com.ghyinc.finance.global.exception.ErrorTrendRequestException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,12 +30,17 @@ class ErrorTrendServiceTest {
     static final LocalDateTime TO = LocalDateTime.of(2026,12,1,11,0);
     static final String TYPE_A = "HTTP_5XX:NullPointerException";
     static final String TYPE_B = "CB_OPEN:KAKAO_BANK";
+    static final Instant NOW = Instant.parse("2026-12-01T02:00:30Z");
 
     @Mock
     ErrorEventRepository repository;
 
-    @InjectMocks
     ErrorTrendService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ErrorTrendService(repository, Clock.fixed(NOW, ErrorMonitorTime.ZONE));
+    }
 
     /** [errorType, y, m, d, h, mi, count] */
     private static ErrorMinuteCount row(String type, int hour, int minute, long count) {
@@ -181,8 +189,8 @@ class ErrorTrendServiceTest {
         void defaultsToLastHour() {
             ErrorTrendResponse r = service.getTrend(null, null, 60, null, 10);
 
-            long minutes = java.time.Duration.between(r.from(), r.to()).toMinutes();
-            assertThat(minutes).isBetween(60L, 61L);   // to 를 분 올림하므로 최대 1분 차이
+            assertThat(r.from()).isEqualTo(LocalDateTime.of(2026, 12, 1, 10, 0));
+            assertThat(r.to()).isEqualTo(LocalDateTime.of(2026, 12, 1, 11, 1));   // 11:00:30 을 분 올림
         }
 
         @Test

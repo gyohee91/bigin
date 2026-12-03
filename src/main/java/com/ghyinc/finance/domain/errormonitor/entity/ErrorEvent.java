@@ -2,12 +2,12 @@ package com.ghyinc.finance.domain.errormonitor.entity;
 
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorEventCommand;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import com.ghyinc.finance.global.common.BaseTimeEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 
 /**
  * 에러 이벤트 이력
@@ -59,7 +59,7 @@ public class ErrorEvent extends BaseTimeEntity {
                 .path(truncate(command.path(), PATH_LENGTH))
                 .message(truncate(command.message(), Math.min(messageMaxLength, MESSAGE_LENGTH)))
                 .requestId(command.requestId())
-                .occurredAt(LocalDateTime.ofInstant(command.occurredAt(), ZoneId.systemDefault()))
+                .occurredAt(ErrorMonitorTime.toLocal(command.occurredAt()))
                 .build();
     }
 

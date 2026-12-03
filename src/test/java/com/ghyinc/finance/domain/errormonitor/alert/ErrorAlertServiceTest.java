@@ -18,6 +18,7 @@ import org.springframework.retry.annotation.EnableRetry;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -45,9 +46,14 @@ class ErrorAlertServiceTest {
         }
 
         @Bean
+        Clock clock() {
+            return Clock.systemUTC();
+        }
+
+        @Bean
         ErrorAlertService errorAlertService(AlertSender sender, ErrorAlertHistoryRepository repository,
-                                            ErrorSpikeDetectionService detectionService, ErrorMonitorMetrics metrics) {
-            return new ErrorAlertService(sender, repository, detectionService, metrics);
+                                            ErrorSpikeDetectionService detectionService, ErrorMonitorMetrics metrics, Clock clock) {
+            return new ErrorAlertService(sender, repository, detectionService, metrics, clock);
         }
     }
 

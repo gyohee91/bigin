@@ -34,11 +34,6 @@ public class ErrorEventSampler {
     }
 
     @Autowired
-    public ErrorEventSampler(ErrorMonitorProperties properties) {
-        this(properties, Clock.systemUTC());
-    }
-
-    /** 테스트에서 시계를 교체하기 위한 생성자 */
     public ErrorEventSampler(ErrorMonitorProperties properties, Clock clock) {
         this.properties = properties;
         this.clock = clock;
