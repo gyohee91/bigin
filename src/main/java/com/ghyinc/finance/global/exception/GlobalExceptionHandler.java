@@ -30,13 +30,13 @@ public class GlobalExceptionHandler {
     /**
      * 5xx 응답을 에러 모니터링에 기록한다.
      * path는 쿼리스트링/토큰에 섞이지 않도록 getRequestURI()만 쓴다.
-     * 예외 처리 중에 모니터링이 또 예외를 내면 안 되므로 어떤 경우에도 삼킨다.
+     * 예외 처리 중에 모니터링이 또 예외를 내면 안 되므로 어떤 경우에도 삼킨다. OOM 같은 Error는 그대로 올린다
      */
-    private void recordServerError(Throwable e, HttpStatus status, HttpServletRequest request) {
+    private void recordServerError(Throwable t, HttpStatus status, HttpServletRequest request) {
         try {
-            errorEventRecorder.recordServerError(e, status.value(), request.getRequestURI());
-        } catch (Throwable t) {
-            log.warn("[ErrorMonitor] 5xx 기록 실패: {}", t.toString());
+            errorEventRecorder.recordServerError(t, status.value(), request.getRequestURI());
+        } catch (Exception e) {
+            log.warn("[ErrorMonitor] 5xx 기록 실패: {}", e.toString());
         }
     }
 

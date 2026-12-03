@@ -92,6 +92,7 @@ public class ErrorEventWriter {
         try {
             this.flush();
         } catch (Throwable t) {
+            // 의도적으로 Throwable: 스케줄 작업에서 예외/Error 가 새면 이후 틱이 모두 중단되어 이력 저장이 영구히 멈춘다.
             log.error("[ErrorMonitor] 이력 저장 틱 실패", t);  // 스케줄러 스레드가 죽지 않게 한다
         }
     }

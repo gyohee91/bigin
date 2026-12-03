@@ -134,11 +134,12 @@ public class AlertDispatcher {
                 // 요약을 보냈으므로 윈도우를 한번 더 유지한다 (카테고리당 윈도우마다 1건 상한)
                 group.open = this.scheduleFlush(category, group);
             }
-        } catch (Throwable t) {
+        } catch (Exception | Error t) {
             synchronized (group) {
                 log.error("[ErrorMonitor] 알림 묶음 flush 실패. category={}", category, t);
                 group.open = false;
             }
+            if (t instanceof Error error)   throw error;
         }
         if (toSend != null) {
             this.submit(toSend);
@@ -150,10 +151,13 @@ public class AlertDispatcher {
             alertExecutor.execute(() -> {
                 try {
                     alertService.send(message);     // @Retryable/@Recover는 프록시를 통해 이 스레드 안에서 동작
-                } catch (Throwable t) {
+                } catch (Exception | Error t) {
                     // @Recover가 처리하지 못한 예외 - 쿨다운을 풀어 다음 이벤트가 재시도할 수 있게 한다.
                     log.error("[ErrorMonitor] 알림 발송 중 예외. errorType={}", message.errorType(), t);
                     this.onAlertFailed(message);
+                    if (t instanceof Error error) {
+                        throw error;
+                    }
                 }
             });
         } catch (RejectedExecutionException e) {

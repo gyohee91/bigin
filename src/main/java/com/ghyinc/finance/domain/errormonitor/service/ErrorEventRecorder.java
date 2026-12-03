@@ -12,7 +12,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.Set;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 
 /**
  * 호출 스레드(Tomcat, DB, CB 이벤트 스레드, Kafka consumer)에서는 executor 제출만 하고 즉시 반환한다.
@@ -77,7 +76,7 @@ public class ErrorEventRecorder {
                     log.error("[ErrorMonitor] 처리 중 예외. errorType={}", command.errorType(), t);
                 }
             });
-        } catch (RejectedExecutionException e) {
+        } catch (Exception e) {
             metrics.dropped();
         }
     }

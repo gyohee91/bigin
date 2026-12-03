@@ -21,8 +21,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
@@ -272,5 +271,52 @@ class AlertDispatcherTest {
         verify(detectionService).releaseCooldown(a.detection());
         verify(metrics).alertFailed("DLQ");
         verifyNoInteractions(alertService);
+    }
+
+    @Test
+    @DisplayName("flush 중 예외가 나도 윈도우를 닫아, 다음 알림이 다시 즉시 발송된다")
+    void flushFails_closesWindow() {
+        when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
+                .thenReturn(null)                                     // 첫 알림의 윈도우
+                .thenThrow(new IllegalStateException("boom"))         // flush 의 재예약
+                .thenReturn(null);                                    // 이후
+
+        dispatcher.dispatch(msg("CB_OPEN:A"));
+        dispatcher.dispatch(msg("CB_OPEN:B"));
+        scheduledFlush(0).run();                                      // 예외가 새지 않아야 한다
+        dispatcher.dispatch(msg("CB_OPEN:C"));                        // 윈도우가 닫혔으므로 즉시 발송
+
+        assertThat(sent(3)).extracting(AlertMessage::errorType)
+                .containsExactly("CB_OPEN:A", "CB_OPEN:B", "CB_OPEN:C");
+    }
+
+    @Test
+    @DisplayName("flush 중 Error 는 윈도우를 닫은 뒤 다시 던진다")
+    void flushError_closesWindowAndRethrows() {
+        when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
+                .thenReturn(null)
+                .thenThrow(new AssertionError("fatal"))
+                .thenReturn(null);
+
+        dispatcher.dispatch(msg("CB_OPEN:A"));
+        dispatcher.dispatch(msg("CB_OPEN:B"));
+
+        assertThatThrownBy(() -> scheduledFlush(0).run()).isInstanceOf(AssertionError.class);
+        dispatcher.dispatch(msg("CB_OPEN:C"));
+
+        assertThat(sent(2)).extracting(AlertMessage::errorType)
+                .containsExactly("CB_OPEN:A", "CB_OPEN:C");           // B 는 Error 로 발송 전에 중단
+    }
+
+    @Test
+    @DisplayName("발송 중 Error 는 쿨다운을 해제한 뒤 다시 던진다")
+    void sendError_releasesCooldownAndRethrows() {
+        SingleAlert a = msg("CB_OPEN:A");
+        doThrow(new AssertionError("fatal")).when(alertService).send(any());
+
+        assertThatThrownBy(() -> dispatcher.dispatch(a)).isInstanceOf(AssertionError.class);
+
+        verify(detectionService).releaseCooldown(a.detection());
+        verify(metrics).alertFailed("CB_OPEN");
     }
 }
