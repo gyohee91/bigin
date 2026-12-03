@@ -69,6 +69,11 @@ public class DbFallbackDetector implements ErrorSpikeDetector {
     }
 
     @Override
+    public DetectedBy detectedBy() {
+        return DetectedBy.DB_FALLBACK;
+    }
+
+    @Override
     public DetectionResult detect(String errorType, Instant occurredAt) {
         long threshold = properties.thresholdOf(errorType);
         SnapShot snapShot = snapShotCache.get(errorType, type -> this.takeSnapShot(errorType, occurredAt));

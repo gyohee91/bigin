@@ -69,6 +69,11 @@ public class RedisSlidingWindowDetector implements ErrorSpikeDetector {
             """, Long.class);
 
     @Override
+    public DetectedBy detectedBy() {
+        return DetectedBy.REDIS;
+    }
+
+    @Override
     public DetectionResult detect(String errorType, Instant occurredAt) {
         long windowMills = properties.getWindowSeconds() * 1000L;
         long epochMills = occurredAt.toEpochMilli();
