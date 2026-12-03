@@ -26,8 +26,6 @@ import java.time.LocalDateTime;
 public class ErrorTrendController {
     private final ErrorTrendService errorTrendService;
 
-    private static final long DEFAULT_RANGE_MINUTES = 60;
-
     @Operation(
             summary = "에러 추이 조회",
             description = "errorType 별 버킷 건수. from/to 생략 시 최근 1시간, 구간은 최대 24시간"
@@ -39,18 +37,14 @@ public class ErrorTrendController {
             @Parameter(description = "조회 끝 (미포함). 생략 시 현재")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
             @Parameter(description = "버킷 크기(초). 60의 배수, 60~3600")
-            @RequestParam(defaultValue = "60")
-            @Min(value = 60, message = "60 이상이어야 합니다") @Max(value = 3600, message = "3600 이하여야 합니다") int bucketSeconds,
+            @RequestParam(defaultValue = "60") int bucketSeconds,
             @Parameter(description = "특정 errorType만 조회 (예: HTTP_5XX:NullPointerException)")
             @RequestParam(required = false) @Size(max = 255, message = "255자 이하여야 합니다") String errorType,
             @Parameter(description = "건수 상위 N개 errorType만 응답")
             @RequestParam(defaultValue = "10")
             @Min(value = 1, message = "1 이상이어야 합니다") @Max(value = 50, message = "50 이하여야 합니다") int top
     ) {
-        LocalDateTime resolvedTo = (to != null) ? to : LocalDateTime.now();
-        LocalDateTime resolvedFrom = (from != null) ? from : resolvedTo.minusMinutes(DEFAULT_RANGE_MINUTES);
-        String type = (errorType == null || errorType.isBlank()) ? null : errorType;
-        ErrorTrendResponse response = errorTrendService.getTrend(resolvedFrom, resolvedTo, bucketSeconds, type, top);
+        ErrorTrendResponse response = errorTrendService.getTrend(from, to, bucketSeconds, errorType, top);
 
         return ResponseEntity.ok(ApiCommResponse.success("에러 추이 조회 성공", response));
     }

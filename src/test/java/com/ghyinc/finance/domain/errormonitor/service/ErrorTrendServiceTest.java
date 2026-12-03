@@ -110,6 +110,17 @@ class ErrorTrendServiceTest {
             assertThat(r.totalCount()).isZero();
             assertThat(r.seriesCount()).isZero();
         }
+
+        @Test
+        @DisplayName("from 직전 분의 집계는 버킷 0 에 섞이지 않는다")
+        void minuteBeforeFrom_isExcluded() {
+            givenRows(row(TYPE_A, 9, 59, 3));
+
+            ErrorTrendResponse r = service.getTrend(FROM, TO, 300, null, 10);
+
+            assertThat(r.totalCount()).isZero();
+            assertThat(r.series()).isEmpty();
+        }
     }
 
     @Nested
@@ -163,6 +174,24 @@ class ErrorTrendServiceTest {
             service.getTrend(FROM, TO, 60, TYPE_A, 10);
 
             verify(repository).aggregatePerMinuteByType(TYPE_A, FROM, TO);
+        }
+
+        @Test
+        @DisplayName("from/to 가 없으면 최근 1시간으로 조회한다")
+        void defaultsToLastHour() {
+            ErrorTrendResponse r = service.getTrend(null, null, 60, null, 10);
+
+            long minutes = java.time.Duration.between(r.from(), r.to()).toMinutes();
+            assertThat(minutes).isBetween(60L, 61L);   // to 를 분 올림하므로 최대 1분 차이
+        }
+
+        @Test
+        @DisplayName("공백 errorType 은 전체 조회로 취급한다")
+        void blankErrorType_isAll() {
+            service.getTrend(FROM, TO, 60, "  ", 10);
+
+            verify(repository).aggregatePerMinute(FROM, TO);
+            verify(repository, never()).aggregatePerMinuteByType(any(), any(), any());
         }
     }
 
