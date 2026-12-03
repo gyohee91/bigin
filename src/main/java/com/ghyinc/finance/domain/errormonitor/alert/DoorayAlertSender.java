@@ -71,7 +71,12 @@ public class DoorayAlertSender implements AlertSender {
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientResponseException e) {
-            throw new AlertSendException("Dooray 발송 실패: HTTP " + e.getStatusCode().value(), e);
+            int status = e.getStatusCode().value();
+            String reason = "Dooray 발송 실패: HTTP " + status;
+            // 4xx는 재시도해도 같은 결과다 (URL 오류, 권한 등). 408/429는 일시적으므로 재시도 대상으로 둔다.
+            if (e.getStatusCode().is4xxClientError() && status != 408 && status != 429)
+                throw new AlertPermanentFailureException(reason, e);
+            throw new AlertSendException(reason, e);
         } catch (ResourceAccessException e) {
             // 메시지에 URL(토큰)이 포함되므로 원인 클래스명만 남긴다
             Throwable cause = e.getCause() == null ? e : e.getCause();

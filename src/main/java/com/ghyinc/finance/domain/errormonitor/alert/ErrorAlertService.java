@@ -36,6 +36,7 @@ public class ErrorAlertService {
 
     @Retryable(
             retryFor = Exception.class,
+            exceptionExpression = "#{#root instanceof T(com.ghyinc.finance.domain.errormonitor.alert.AlertSendException) and retryable}",
             maxAttempts = 3,
             backoff = @Backoff(delayExpression = "${error-monitor.alert.retry-delay-ms:1000}", multiplier = 2.0)
     )

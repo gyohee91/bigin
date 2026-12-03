@@ -126,6 +126,7 @@ class ErrorAlertServiceTest {
 
         errorAlertService.send(message);
 
+        verify(alertSender, times(1)).send(message);
         verify(detectionService).releaseCooldown(message.detection());
         verify(metrics).alertFailed("HTTP_5XX");
         ErrorAlertHistory errorAlertHistory = savedHistory();
@@ -158,5 +159,19 @@ class ErrorAlertServiceTest {
         verify(detectionService).releaseCooldown(message.detection());
         verify(detectionService).releaseCooldown(omitted);
         verify(errorAlertHistoryRepository, times(1)).save(any());   // 이력은 멤버 1건만
+    }
+
+    @Test
+    @DisplayName("영구 실패(4xx)는 재시도 없이 바로 복구 경로로 가서 쿨다운을 해제한다")
+    void permanentFailure_notRetried() {
+        doThrow(new AlertPermanentFailureException("Dooray 발송 실패: HTTP 404", null))
+                .when(alertSender).send(any());
+
+        errorAlertService.send(message);
+
+        verify(alertSender, times(1)).send(message);
+        verify(detectionService).releaseCooldown(message.detection());
+        verify(metrics).alertFailed("HTTP_5XX");
+        assertThat(savedHistory().getStatus()).isEqualTo(AlertStatus.FAILED);
     }
 }

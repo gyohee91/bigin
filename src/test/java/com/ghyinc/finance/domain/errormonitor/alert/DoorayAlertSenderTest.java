@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -21,8 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class DoorayAlertSenderTest {
     MockRestServiceServer server;
@@ -154,5 +154,26 @@ class DoorayAlertSenderTest {
             runner.withPropertyValues("error-monitor.dooray.enabled=true")
                     .run(context -> assertThat(context).hasFailed());
         }
+    }
+
+    @Test
+    @DisplayName("404 같은 4xx 는 재시도 대상이 아닌 AlertPermanentFailureException 이다")
+    void clientError_isPermanent() {
+        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThatThrownBy(() -> sender.send(message(DetectedBy.REDIS, "x")))
+                .isInstanceOf(AlertPermanentFailureException.class)
+                .hasMessageContaining("HTTP 404")
+                .hasMessageNotContaining("SECRET-TOKEN");
+    }
+
+    @Test
+    @DisplayName("429 는 일시적이므로 재시도 대상(AlertSendException)으로 남는다")
+    void tooManyRequests_isRetryable() {
+        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+        assertThatThrownBy(() -> sender.send(message(DetectedBy.REDIS, "x")))
+                .isInstanceOf(AlertSendException.class)
+                .isNotInstanceOf(AlertPermanentFailureException.class);
     }
 }
