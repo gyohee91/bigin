@@ -168,6 +168,20 @@ resilience4j:
           - com.ghyinc.finance.global.exception.ExternalApiClientException
 
     instances:
+      # 에러 모니터 Redis 감지 경로. Redisson 예외(RedisTimeoutException 등)는 default 설정의 record-exceptions에
+      # 없어서 실패로 집계되지 않았고 서킷이 열리지 않았다(k6 05-redis-down 측정). RuntimeException으로 넓힌다.
+      errorMonitorRedis:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 500ms
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 10s    # 회복 확인 주기. 측정 근거 없는 임시값
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - java.lang.RuntimeException
       inboundRateLimiterRedis:
         sliding-window-type: COUNT_BASED
         sliding-window-size: 10

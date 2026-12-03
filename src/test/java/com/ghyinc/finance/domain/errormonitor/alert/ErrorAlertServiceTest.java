@@ -144,4 +144,19 @@ class ErrorAlertServiceTest {
         verify(alertSender, times(1)).send(message);
         verify(detectionService, never()).releaseCooldown(any());
     }
+
+    @Test
+    @DisplayName("요약 발송이 최종 실패하면 이력에 안 남는 상한 초과 항목의 쿨다운도 해제한다")
+    void recover_releasesOmittedDetections() {
+        DetectionResult omitted = new DetectionResult(
+                DetectionResult.Decision.FIRED, "HTTP_5XX:Omitted", 12, 10, DetectedBy.REDIS, "token-omitted");
+        AlertMessage group = AlertMessage.group(java.util.List.of(message), java.util.List.of(omitted));
+        doThrow(new AlertSendException("fail", null)).when(alertSender).send(any());
+
+        errorAlertService.send(group);
+
+        verify(detectionService).releaseCooldown(message.detection());
+        verify(detectionService).releaseCooldown(omitted);
+        verify(errorAlertHistoryRepository, times(1)).save(any());   // 이력은 멤버 1건만
+    }
 }

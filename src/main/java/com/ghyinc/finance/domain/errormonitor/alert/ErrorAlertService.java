@@ -59,8 +59,9 @@ public class ErrorAlertService {
         String reason = e instanceof AlertSendException ? e.getMessage() : e.getClass().getSimpleName();
         log.error("[ErrorMonitor] 알림 발송 최종 실패 - cooldown 해제. errorType={}, reason={}", message.errorType(), reason);
         metrics.alertFailed(ErrorTypes.categoryOf(message.errorType()));
+        // 이력에 안 남는 상한 초과 항목도 쿨다운은 풀어야 한다 (안 풀면 쿨다운 동안 알림을 못 받는다)
+        message.releasableDetections().forEach(detectionService::releaseCooldown);
         for (AlertMessage member : message.members()) {
-            detectionService.releaseCooldown(member.detection());
             this.saveHistory(member, AlertStatus.FAILED, null, reason);
         }
     }

@@ -1,6 +1,7 @@
 package com.ghyinc.finance.domain.errormonitor.alert;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
+import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionService;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
@@ -44,7 +45,8 @@ public class AlertDispatcher {
     private static final class Group {
         boolean open;
         final List<AlertMessage> pending = new ArrayList<>();
-        int omitted;
+        // 상한 초과분은 알림 목록에는 넣지 않지만, 발송 실패 시 쿨다운을 풀어야 하므로 감지 결과는 들고 있는다.
+        final List<DetectionResult> omitted = new ArrayList<>();
     }
 
     @Autowired
@@ -70,7 +72,7 @@ public class AlertDispatcher {
         long pending = groups.values().stream()
                 .mapToLong(group -> {
                     synchronized (group) {
-                        return group.pending.size() + group.omitted;
+                        return group.pending.size() + group.omitted.size();
                     }
                 }).sum();
         if (pending > 0) {
@@ -94,7 +96,7 @@ public class AlertDispatcher {
                 if (group.pending.size() < Math.max(1, properties.getAlert().getGroupMaxMembers())) {
                     group.pending.add(message);
                 } else {
-                    group.omitted++;
+                    group.omitted.add(message.detection());
                 }
                 metrics.grouped(category);
                 return;
@@ -125,10 +127,10 @@ public class AlertDispatcher {
                     return;
                 }
                 List<AlertMessage> batch = List.copyOf(group.pending);
-                int omitted = group.omitted;
+                List<DetectionResult> omitted = List.copyOf(group.omitted);
                 group.pending.clear();
-                group.omitted = 0;
-                toSend = (batch.size() == 1 && omitted == 0) ? batch.get(0) : AlertMessage.group(batch, omitted);
+                group.omitted.clear();
+                toSend = (batch.size() == 1 && omitted.isEmpty()) ? batch.get(0) : AlertMessage.group(batch, omitted);
                 // 요약을 보냈으므로 윈도우를 한번 더 유지한다 (카테고리당 윈도우마다 1건 상한)
                 group.open = this.scheduleFlush(category, group);
             }
@@ -162,7 +164,7 @@ public class AlertDispatcher {
     }
 
     private void onAlertFailed(AlertMessage message) {
-        message.members().forEach(member -> detectionService.releaseCooldown(member.detection()));
+        message.releasableDetections().forEach(detectionService::releaseCooldown);
         metrics.alertFailed(ErrorTypes.categoryOf(message.errorType()));
     }
 }

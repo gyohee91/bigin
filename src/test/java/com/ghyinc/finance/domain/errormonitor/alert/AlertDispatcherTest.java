@@ -175,6 +175,47 @@ class AlertDispatcherTest {
     }
 
     @Test
+    @DisplayName("상한 초과분도 요약 발송이 실패하면 쿨다운을 해제한다 (알림에는 안 나가도 쿨다운은 잡혀 있다)")
+    void groupSendThrows_releasesOmittedMembersToo() {
+        properties.getAlert().setGroupMaxMembers(2);
+        AlertMessage a = msg("CB_OPEN:A");
+        AlertMessage b = msg("CB_OPEN:B");
+        AlertMessage c = msg("CB_OPEN:C");
+        AlertMessage d = msg("CB_OPEN:D");
+        AlertMessage e = msg("CB_OPEN:E");
+        doNothing().doThrow(new IllegalStateException("unexpected")).when(alertService).send(any());
+
+        for (AlertMessage m : List.of(a, b, c, d, e)) {
+            dispatcher.dispatch(m);
+        }
+        scheduledFlush(0).run();
+
+        verify(detectionService).releaseCooldown(b.detection());
+        verify(detectionService).releaseCooldown(c.detection());
+        verify(detectionService).releaseCooldown(d.detection());     // 상한 초과
+        verify(detectionService).releaseCooldown(e.detection());     // 상한 초과
+        verify(detectionService, never()).releaseCooldown(a.detection());
+        verify(metrics, times(1)).alertFailed("CB_OPEN");
+    }
+
+    @Test
+    @DisplayName("상한 초과분만 남아도(멤버 1건 + 초과) 요약으로 보내고, omittedCount 와 감지 결과가 일치한다")
+    void overflow_keepsDetections() {
+        properties.getAlert().setGroupMaxMembers(1);
+
+        for (String type : List.of("A", "B", "C", "D")) {
+            dispatcher.dispatch(msg("CB_OPEN:" + type));
+        }
+        scheduledFlush(0).run();
+
+        AlertMessage summary = sent(2).get(1);
+        assertThat(summary.isGroup()).isTrue();
+        assertThat(summary.omittedCount()).isEqualTo(2);
+        assertThat(summary.omittedDetections()).extracting(DetectionResult::errorType)
+                .containsExactly("CB_OPEN:C", "CB_OPEN:D");
+    }
+
+    @Test
     @DisplayName("스케줄러가 거절하면 묶지 않고 개별 발송한다")
     void schedulerRejected_sendsIndividually() {
         when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
