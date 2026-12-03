@@ -110,6 +110,7 @@ class ErrorEventProcessorTest {
 
         verifyNoInteractions(alertDispatcher);
         verify(errorEventWriter).enqueue(any(ErrorEvent.class));
+        verify(metrics).detectionFailed("HTTP_5XX");
     }
 
     @Test

@@ -64,6 +64,8 @@ public class ErrorEventProcessor {
         try {
             return detectionService.detect(command.errorType(), command.occurredAt());
         } catch (Exception e) {
+            // Redis / DB Fallback 모두 실패 - 이 이벤트는 감지되지 못한다. 대시보드에 보이도록 센다.
+            metrics.detectionFailed(command.errorType());
             log.error("[ErrorMonitor] 감지 실패. errorType={}", command.errorType(), e);
             return DetectionResult.normal(command.errorType());
         }

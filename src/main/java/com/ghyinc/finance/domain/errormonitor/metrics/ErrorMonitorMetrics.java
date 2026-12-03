@@ -10,11 +10,12 @@ import java.time.Duration;
 import java.util.Queue;
 
 /**
- * 이미지의 "측정 항목"을 Prometheus로 노출한다.
+ * 에러 모니터링 메트릭 (Prometheus 이름은 점이 밑줄로 바뀐다).
  * - 감지 지연      : error_monitor_detection_latency_seconds (p50/p95/p99)
- * - 중복 알림 억제  : error_monitor_alerts_total{result="suppressed"}
+ * - 알림 처리 결과  : error_monitor_alerts{result=suppressed|sent|failed|grouped, category}
  * - fallback 진입 : error_monitor_fallback_total
  * - 수집 유실      : error_monitor_events_dropped_total
+ * - 감지 불능      : error_monitor.detection.failed{category} (Redis/DB 모두 실패 = 알림이 못 나가는 상태)
  */
 @Component
 public class ErrorMonitorMetrics {
@@ -23,6 +24,7 @@ public class ErrorMonitorMetrics {
     private final EnumCounters<ErrorCategory> sent;
     private final EnumCounters<ErrorCategory> failed;
     private final EnumCounters<ErrorCategory> grouped;
+    private final EnumCounters<ErrorCategory> detectionFailed;
     private final Counter dropped;
     private final Counter fallback;
     private final Timer detectionLatency;
@@ -46,6 +48,9 @@ public class ErrorMonitorMetrics {
                 ALERTS, "category", Tags.of("result", "failed"), ALERTS_DESC);
         this.grouped = new EnumCounters<>(ErrorCategory.class, meterRegistry,
                 ALERTS, "category", Tags.of("result", "grouped"), ALERTS_DESC);
+        this.detectionFailed = new EnumCounters<>(ErrorCategory.class, meterRegistry,
+                "error_monitor.detection.failed", "category", Tags.empty(),
+                "Redis/DB Fallback 모두 실패해 감지하지 못한 에러 이벤트 수 (알림이 나갈 수 없는 상태)");
 
         this.dropped = Counter.builder("error_monitor.events.dropped")
                 .description("errorEventExecutor 포화로 유실된 에러 이벤트 수").register(meterRegistry);
@@ -89,6 +94,14 @@ public class ErrorMonitorMetrics {
 
     public void fallback() {
         fallback.increment();
+    }
+
+    /**
+     * Redis와 DB Fallback 이 모두 실패해서 감지 자체를 못 한 이벤트 수
+     * 이 값이 증가하는 동안에는 임계값을 넘어도 알림이 나가지 않는다.
+     */
+    public void detectionFailed(String category) {
+        detectionFailed.increment(ErrorCategory.of(category));
     }
 
     /**

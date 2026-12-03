@@ -111,4 +111,22 @@ class ErrorMonitorMetricsTest {
                     .as(errorType).isNotEqualTo(ErrorCategory.OTHER);
         }
     }
+
+    @Test
+    @DisplayName("detectionFailed 는 category 별로 세고, 기록 전부터 0 으로 등록된다")
+    void detectionFailed_counts() {
+        for (ErrorCategory category : ErrorCategory.values()) {
+            assertThat(registry.get("error_monitor.detection.failed").tag("category", category.name()).counter().count())
+                    .isZero();
+        }
+
+        metrics.detectionFailed("HTTP_5XX");
+        metrics.detectionFailed("HTTP_5XX");
+        metrics.detectionFailed("SOMETHING_NEW");     // 알 수 없는 카테고리는 OTHER
+
+        assertThat(registry.get("error_monitor.detection.failed").tag("category", "HTTP_5XX").counter().count())
+                .isEqualTo(2.0);
+        assertThat(registry.get("error_monitor.detection.failed").tag("category", "OTHER").counter().count())
+                .isEqualTo(1.0);
+    }
 }
