@@ -1,6 +1,9 @@
 package com.ghyinc.finance.domain.errormonitor.config;
 
 import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Min;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -8,21 +11,35 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 잘못된 값이면 기동 시점에 BindValidationException으로 실패한다
+ * window-seconds=0같은 값이 런타임 감지 경로(ArithmeticException)에서 터지면 "Redis 장애"로 오인되어
+ * DB 폴백으로 조용히 열화되기 때문이다.
+ */
 @Getter
 @Setter
 @ConfigurationProperties(prefix = "error-monitor")
 public class ErrorMonitorProperties {
     private boolean enabled = true;
+    @Min(1)
     private int windowSeconds = 60;
+    @Min(1)
     private long defaultThreshold = 10;
+    @Min(1)
     private int cooldownSeconds = 300;
+    @Min(1)
     private int fallbackQueryIntervalSeconds = 10;
+    @Min(1)
     private int messageMaxLength = 500;
-    private Map<String, Long> thresholds = new HashMap<>();
+    private Map<String, @Min(1) Long> thresholds = new HashMap<>();
 
+    @Valid
     private Dooray dooray = new Dooray();
+    @Valid
     private Alert alert = new Alert();
+    @Valid
     private Persist persist = new Persist();
+    @Valid
     private Retention retention = new Retention();
 
     @Getter
@@ -30,6 +47,11 @@ public class ErrorMonitorProperties {
     public static class Dooray {
         private boolean enabled = false;
         private String webhookUrl;
+
+        @AssertTrue(message = "error-monitor.dooray.enabled=true 이면 webhook-url 이 필요합니다")
+        public boolean isWebhookUrlConfigured() {
+            return !enabled || (webhookUrl != null && !webhookUrl.isBlank());
+        }
     }
 
     @Getter
@@ -45,10 +67,13 @@ public class ErrorMonitorProperties {
     @Setter
     public static class Persist {
         /** 저장 대기 큐 용량. 가득 차면 새 이벤트의 이력은 버린다 (감지/알림에는 영향 없음) */
+        @Min(1)
         private int queueCapacity = 10_000;
         /** 한 번의 saveAll()에 담는 최대 건수 */
+        @Min(1)
         private int batchSize = 200;
         /** 큐를 비우는 주기(ms) */
+        @Min(1)
         private long flushIntervalMs = 1_000;
         /**
          * errorType별 분당 이력 저장 상한. 넘는 이벤트의 이력은 버린다(감지에는 영향 없음). 0 이하면 샘플링 안함.
@@ -66,8 +91,10 @@ public class ErrorMonitorProperties {
         /** error_alert_history 보존 일수. 0 이하면 삭제하지 않는다 */
         private int alertHistoryDays = 30;
         /** 한 번 지우는 건수 (Oracle IN 절 1000건 제한 아래로) */
+        @Min(1)
         private int batchSize = 500;
         /** 한 번 실행에서 처리할 최대 배치 수 */
+        @Min(1)
         private int maxBatchesPerRun = 1_000;
     }
 
