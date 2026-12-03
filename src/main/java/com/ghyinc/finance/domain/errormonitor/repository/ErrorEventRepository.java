@@ -1,5 +1,6 @@
 package com.ghyinc.finance.domain.errormonitor.repository;
 
+import com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount;
 import com.ghyinc.finance.domain.errormonitor.entity.ErrorEvent;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,24 +21,28 @@ public interface ErrorEventRepository extends JpaRepository<ErrorEvent, Long> {
      * 구간은 [from, to) 반열림
      */
     @Query("""
-           SELECT t.errorType, year(t.occurredAt), month(t.occurredAt), day(t.occurredAt),
-                hour(t.occurredAt), minute(t.occurredAt), count(t)
+           SELECT new com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount(
+                    t.errorType, year(t.occurredAt), month(t.occurredAt), day(t.occurredAt),
+                    hour(t.occurredAt), minute(t.occurredAt), count(t)
+                )
            FROM ErrorEvent t
            WHERE t.occurredAt >= :from AND t.occurredAt < :to
            GROUP BY t.errorType, year(t.occurredAt), month(t.occurredAt), day(t.occurredAt),
                     hour(t.occurredAt), minute(t.occurredAt)
            """)
-    List<Object[]> aggregatePerMinute(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+    List<ErrorMinuteCount> aggregatePerMinute(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     @Query("""
-           SELECT t.errorType, year(t.occurredAt), month(t.occurredAt), day(t.occurredAt),
-                hour(t.occurredAt), minute(t.occurredAt), count(t)
+           SELECT new com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount(
+                    t.errorType, year(t.occurredAt), month(t.occurredAt), day(t.occurredAt),
+                    hour(t.occurredAt), minute(t.occurredAt), count(t)
+                )
            FROM ErrorEvent t
            WHERE t.errorType = :errorType AND t.occurredAt >= :from AND t.occurredAt < :to
            GROUP BY t.errorType, year(t.occurredAt), month(t.occurredAt), day(t.occurredAt),
                     hour(t.occurredAt), minute(t.occurredAt)
            """)
-    List<Object[]> aggregatePerMinuteByType(
+    List<ErrorMinuteCount> aggregatePerMinuteByType(
             @Param("errorType") String errorType,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);

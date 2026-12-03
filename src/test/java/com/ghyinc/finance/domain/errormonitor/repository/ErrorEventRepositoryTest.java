@@ -1,5 +1,6 @@
 package com.ghyinc.finance.domain.errormonitor.repository;
 
+import com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount;
 import com.ghyinc.finance.domain.errormonitor.entity.ErrorEvent;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
 import com.ghyinc.finance.global.config.JpaConfig;
@@ -35,10 +36,10 @@ class ErrorEventRepositoryTest {
                 .build());
     }
 
-    private static long count(List<Object[]> rows, String type, int minute) {
+    private static long count(List<ErrorMinuteCount> rows, String type, int minute) {
         return rows.stream()
-                .filter(r -> r[0].equals(type) && ((Number) r[5]).intValue() == minute)
-                .mapToLong(r -> ((Number) r[6]).longValue())
+                .filter(r -> r.errorType().equals(type) && r.minute() == minute)
+                .mapToLong(ErrorMinuteCount::count)
                 .sum();
     }
 
@@ -50,7 +51,7 @@ class ErrorEventRepositoryTest {
         save("A", FROM.plusMinutes(2));
         save("B", FROM.plusMinutes(1));
 
-        List<Object[]> rows = repository.aggregatePerMinute(FROM, TO);
+        List<ErrorMinuteCount> rows = repository.aggregatePerMinute(FROM, TO);
 
         assertThat(rows).hasSize(3);
         assertThat(count(rows, "A", 1)).isEqualTo(2);
@@ -66,9 +67,9 @@ class ErrorEventRepositoryTest {
         save("A", TO);                    // 제외
         save("A", FROM.minusSeconds(1));  // 제외
 
-        List<Object[]> rows = repository.aggregatePerMinute(FROM, TO);
+        List<ErrorMinuteCount> rows = repository.aggregatePerMinute(FROM, TO);
 
-        assertThat(rows.stream().mapToLong(r -> ((Number) r[6]).longValue()).sum()).isEqualTo(2);
+        assertThat(rows.stream().mapToLong(ErrorMinuteCount::count).sum()).isEqualTo(2);
     }
 
     @Test
@@ -77,10 +78,10 @@ class ErrorEventRepositoryTest {
         save("A", FROM.plusMinutes(1));
         save("B", FROM.plusMinutes(1));
 
-        List<Object[]> rows = repository.aggregatePerMinuteByType("A", FROM, TO);
+        List<ErrorMinuteCount> rows = repository.aggregatePerMinuteByType("A", FROM, TO);
 
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)[0]).isEqualTo("A");
+        assertThat(rows.get(0).errorType()).isEqualTo("A");
     }
 
     @Test
@@ -90,14 +91,12 @@ class ErrorEventRepositoryTest {
         save("A", lateNight);
         save("A", lateNight.plusMinutes(1));   // 12/2 00:00
 
-        List<Object[]> rows = repository.aggregatePerMinute(lateNight, lateNight.plusMinutes(2));
+        List<ErrorMinuteCount> rows = repository.aggregatePerMinute(lateNight, lateNight.plusMinutes(2));
 
         assertThat(rows).hasSize(2);
         assertThat(rows).anySatisfy(r -> {
-            assertThat(((Number) r[2]).intValue()).isEqualTo(12);
-            assertThat(((Number) r[3]).intValue()).isEqualTo(2);
-            assertThat(((Number) r[4]).intValue()).isZero();
-            assertThat(((Number) r[5]).intValue()).isZero();
+            assertThat(r.minuteStart()).isEqualTo(LocalDateTime.of(2026, 12, 2, 0, 0));
+            assertThat(r.count()).isEqualTo(1L);
         });
     }
 }

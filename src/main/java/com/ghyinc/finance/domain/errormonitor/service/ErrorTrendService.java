@@ -1,5 +1,6 @@
 package com.ghyinc.finance.domain.errormonitor.service;
 
+import com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorTrendResponse;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorTrendResponse.Series;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorTrendResponse.Point;
@@ -44,23 +45,17 @@ public class ErrorTrendService {
         long rangeMinutes = ChronoUnit.MINUTES.between(fromN, toN);
         int bucketCount = (int) ((rangeMinutes + bucketMinutes - 1) / bucketMinutes);
 
-        List<Object[]> rows = (Objects.isNull(errorType))
+        List<ErrorMinuteCount> rows = (Objects.isNull(errorType))
                 ? errorEventRepository.aggregatePerMinute(fromN, toN)
                 : errorEventRepository.aggregatePerMinuteByType(errorType, fromN, toN);
 
         Map<String, long[]> countsByType = new HashMap<>();
-        for (Object[] row : rows) {
-            String type = String.valueOf(row[0]);
-            LocalDateTime minute = LocalDateTime.of(
-                    ((Number) row[1]).intValue(), ((Number) row[2]).intValue(), ((Number) row[3]).intValue(),
-                    ((Number) row[4]).intValue(), ((Number) row[5]).intValue());
-            long count = ((Number) row[6]).longValue();
-
-            long index = ChronoUnit.MINUTES.between(fromN, minute) / bucketMinutes;
+        for (ErrorMinuteCount row : rows) {
+            long index = ChronoUnit.MINUTES.between(fromN, row.minuteStart()) / bucketMinutes;
             if (index < 0 || index >= bucketCount) {
                 continue;   // 정규화 구간 밖 (방어)
             }
-            countsByType.computeIfAbsent(type, k -> new long[bucketCount])[(int) index] += count;
+            countsByType.computeIfAbsent(row.errorType(), k -> new long[bucketCount])[(int) index] += row.count();
         }
 
         long totalCount = 0;

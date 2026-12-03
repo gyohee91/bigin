@@ -1,5 +1,6 @@
 package com.ghyinc.finance.domain.errormonitor.service;
 
+import com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorTrendResponse;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
 import com.ghyinc.finance.global.exception.ErrorTrendRequestException;
@@ -34,11 +35,11 @@ class ErrorTrendServiceTest {
     ErrorTrendService service;
 
     /** [errorType, y, m, d, h, mi, count] */
-    private static Object[] row(String type, int hour, int minute, long count) {
-        return new Object[]{type, 2026, 12, 1, hour, minute, count};
+    private static ErrorMinuteCount row(String type, int hour, int minute, long count) {
+        return new ErrorMinuteCount(type, 2026, 12, 1, hour, minute, count);
     }
 
-    private void givenRows(Object[]... rows) {
+    private void givenRows(ErrorMinuteCount... rows) {
         when(repository.aggregatePerMinute(any(), any())).thenReturn(new ArrayList<>(List.of(rows)));
     }
 
@@ -157,7 +158,7 @@ class ErrorTrendServiceTest {
         @Test
         @DisplayName("errorType 이 있으면 타입 필터 쿼리를 쓴다")
         void usesTypeQuery() {
-            when(repository.aggregatePerMinuteByType(any(), any(), any())).thenReturn(List.<Object[]>of(row(TYPE_A, 10, 1, 1)));
+            when(repository.aggregatePerMinuteByType(any(), any(), any())).thenReturn(List.of(row(TYPE_A, 10, 1, 1)));
 
             service.getTrend(FROM, TO, 60, TYPE_A, 10);
 
