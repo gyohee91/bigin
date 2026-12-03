@@ -16,13 +16,13 @@ import java.util.stream.Collectors;
 public class LogAlertSender implements AlertSender {
     @Override
     public void send(AlertMessage message) throws AlertSendException {
-        if (message.isGroup()) {
-            String items = message.members().stream()
+        if (message instanceof GroupAlert group) {
+            String items = group.members().stream()
                     .map(m -> m.errorType() + "(" + m.detection().estimatedCount() + ")")
                     .collect(Collectors.joining(", "));
             log.error("[ErrorMonitor][ALERT] 에러 급증 감지(묶음). category={}, 항목={}개(+{}개 생략), 목록={}",
                     ErrorTypes.categoryOf(message.errorType()), message.members().size(),
-                    message.omittedCount(), items);
+                    group.omittedCount(), items);
             return;
         }
         log.error("[ErrorMonitor][ALERT] 에러 급증 감지. errorType={}, count={}/{}s, threshold={}, by={}",

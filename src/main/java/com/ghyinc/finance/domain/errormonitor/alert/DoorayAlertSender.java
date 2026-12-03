@@ -87,8 +87,8 @@ public class DoorayAlertSender implements AlertSender {
     }
 
     static String toText(AlertMessage message) {
-        if (message.isGroup()) {
-            return toGroupText(message);
+        if (message instanceof GroupAlert group) {
+            return toGroupText(group);
         }
         DetectionResult detection = message.detection();
         StringBuilder text = new StringBuilder();
@@ -110,8 +110,8 @@ public class DoorayAlertSender implements AlertSender {
         return text.toString();
     }
 
-    static String toGroupText(AlertMessage message) {
-        List<AlertMessage> members = message.members();
+    static String toGroupText(GroupAlert message) {
+        List<SingleAlert> members = message.members();
         int total = members.size() + message.omittedCount();
         StringBuilder text = new StringBuilder();
         text.append("[에러 급증 감지] ").append(ErrorTypes.categoryOf(message.errorType()))

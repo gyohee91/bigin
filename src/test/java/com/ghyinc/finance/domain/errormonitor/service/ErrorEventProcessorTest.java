@@ -1,7 +1,7 @@
 package com.ghyinc.finance.domain.errormonitor.service;
 
 import com.ghyinc.finance.domain.errormonitor.alert.AlertDispatcher;
-import com.ghyinc.finance.domain.errormonitor.alert.AlertMessage;
+import com.ghyinc.finance.domain.errormonitor.alert.SingleAlert;
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionService;
@@ -57,7 +57,7 @@ class ErrorEventProcessorTest {
 
         processor.process(command);
 
-        ArgumentCaptor<AlertMessage> captor = ArgumentCaptor.forClass(AlertMessage.class);
+        ArgumentCaptor<SingleAlert> captor = ArgumentCaptor.forClass(SingleAlert.class);
         verify(alertDispatcher).dispatch(captor.capture());
         assertThat(captor.getValue().errorType()).isEqualTo(ERROR_TYPE);
         assertThat(captor.getValue().detection()).isSameAs(fired);
@@ -141,7 +141,7 @@ class ErrorEventProcessorTest {
 
         processor.process(command);
 
-        verify(alertDispatcher).dispatch(any(AlertMessage.class));
+        verify(alertDispatcher).dispatch(any(SingleAlert.class));
         verify(errorEventWriter).enqueue(any(ErrorEvent.class));
         verify(metrics, never()).persistSampledOut();
     }

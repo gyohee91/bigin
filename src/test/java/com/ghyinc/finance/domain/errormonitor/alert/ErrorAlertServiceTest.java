@@ -57,7 +57,7 @@ class ErrorAlertServiceTest {
     @Autowired ErrorSpikeDetectionService detectionService;
     @Autowired ErrorMonitorMetrics metrics;
 
-    AlertMessage message;
+    SingleAlert message;
 
     @BeforeEach
     void setUp() {

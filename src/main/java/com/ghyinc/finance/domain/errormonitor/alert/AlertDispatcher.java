@@ -44,7 +44,7 @@ public class AlertDispatcher {
 
     private static final class Group {
         boolean open;
-        final List<AlertMessage> pending = new ArrayList<>();
+        final List<SingleAlert> pending = new ArrayList<>();
         // 상한 초과분은 알림 목록에는 넣지 않지만, 발송 실패 시 쿨다운을 풀어야 하므로 감지 결과는 들고 있는다.
         final List<DetectionResult> omitted = new ArrayList<>();
     }
@@ -81,7 +81,7 @@ public class AlertDispatcher {
         scheduler.shutdownNow();
     }
 
-    public void dispatch(AlertMessage message) {
+    public void dispatch(SingleAlert message) {
         int windowSeconds = properties.getAlert().getGroupWindowSeconds();
         if (windowSeconds <= 0) {
             this.submit(message);
@@ -126,7 +126,7 @@ public class AlertDispatcher {
                     group.open = false;     // 윈도우 동안 아무 것도 안 쌓였다 - 다음 FIRED는 다시 즉시 발송
                     return;
                 }
-                List<AlertMessage> batch = List.copyOf(group.pending);
+                List<SingleAlert> batch = List.copyOf(group.pending);
                 List<DetectionResult> omitted = List.copyOf(group.omitted);
                 group.pending.clear();
                 group.omitted.clear();

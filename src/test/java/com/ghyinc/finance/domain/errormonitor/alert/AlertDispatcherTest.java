@@ -49,7 +49,7 @@ class AlertDispatcherTest {
         dispatcher = new AlertDispatcher(alertService, detectionService, metrics, properties, directExecutor, scheduler);
     }
 
-    private static AlertMessage msg(String errorType) {
+    private static SingleAlert msg(String errorType) {
         DetectionResult detection = new DetectionResult(Decision.FIRED, errorType, 3, 1,
                 DetectedBy.REDIS, "tok-" + errorType);
         return AlertMessage.builder().detection(detection).windowSeconds(60).occurredAt(T0).build();
@@ -113,8 +113,7 @@ class AlertDispatcherTest {
 
         scheduledFlush(0).run();
 
-        AlertMessage summary = sent(2).get(1);
-        assertThat(summary.isGroup()).isTrue();
+        GroupAlert summary = (GroupAlert) sent(2).get(1);
         assertThat(summary.members()).extracting(AlertMessage::errorType)
                 .containsExactly("CB_OPEN:B", "CB_OPEN:C");
         assertThat(summary.omittedCount()).isZero();
@@ -129,7 +128,7 @@ class AlertDispatcherTest {
         scheduledFlush(0).run();
 
         AlertMessage second = sent(2).get(1);
-        assertThat(second.isGroup()).isFalse();
+        assertThat(second).isInstanceOf(SingleAlert.class);
         assertThat(second.errorType()).isEqualTo("CB_OPEN:B");
     }
 
@@ -169,8 +168,9 @@ class AlertDispatcherTest {
         }
         scheduledFlush(0).run();
 
-        AlertMessage summary = sent(2).get(1);
-        assertThat(summary.members()).extracting(AlertMessage::errorType).containsExactly("CB_OPEN:B", "CB_OPEN:C");
+        GroupAlert summary = (GroupAlert) sent(2).get(1);
+        assertThat(summary.members()).extracting(AlertMessage::errorType)
+                .containsExactly("CB_OPEN:B", "CB_OPEN:C");
         assertThat(summary.omittedCount()).isEqualTo(2);
     }
 
@@ -178,14 +178,14 @@ class AlertDispatcherTest {
     @DisplayName("상한 초과분도 요약 발송이 실패하면 쿨다운을 해제한다 (알림에는 안 나가도 쿨다운은 잡혀 있다)")
     void groupSendThrows_releasesOmittedMembersToo() {
         properties.getAlert().setGroupMaxMembers(2);
-        AlertMessage a = msg("CB_OPEN:A");
-        AlertMessage b = msg("CB_OPEN:B");
-        AlertMessage c = msg("CB_OPEN:C");
-        AlertMessage d = msg("CB_OPEN:D");
-        AlertMessage e = msg("CB_OPEN:E");
+        SingleAlert a = msg("CB_OPEN:A");
+        SingleAlert b = msg("CB_OPEN:B");
+        SingleAlert c = msg("CB_OPEN:C");
+        SingleAlert d = msg("CB_OPEN:D");
+        SingleAlert e = msg("CB_OPEN:E");
         doNothing().doThrow(new IllegalStateException("unexpected")).when(alertService).send(any());
 
-        for (AlertMessage m : List.of(a, b, c, d, e)) {
+        for (SingleAlert m : List.of(a, b, c, d, e)) {
             dispatcher.dispatch(m);
         }
         scheduledFlush(0).run();
@@ -208,8 +208,7 @@ class AlertDispatcherTest {
         }
         scheduledFlush(0).run();
 
-        AlertMessage summary = sent(2).get(1);
-        assertThat(summary.isGroup()).isTrue();
+        GroupAlert summary = (GroupAlert) sent(2).get(1);
         assertThat(summary.omittedCount()).isEqualTo(2);
         assertThat(summary.omittedDetections()).extracting(DetectionResult::errorType)
                 .containsExactly("CB_OPEN:C", "CB_OPEN:D");
@@ -231,7 +230,7 @@ class AlertDispatcherTest {
     @Test
     @DisplayName("개별 발송 중 예외가 새어 나오면 전파하지 않고 쿨다운을 해제한다")
     void sendThrows_releasesCooldown() {
-        AlertMessage a = msg("CB_OPEN:A");
+        SingleAlert a = msg("CB_OPEN:A");
         doThrow(new IllegalStateException("unexpected")).when(alertService).send(any());
 
         assertThatCode(() -> dispatcher.dispatch(a)).doesNotThrowAnyException();
@@ -243,9 +242,9 @@ class AlertDispatcherTest {
     @Test
     @DisplayName("요약 발송이 실패하면 포함된 모든 errorType 의 쿨다운을 해제하고 failed 는 1건만 센다")
     void groupSendThrows_releasesAllMembers() {
-        AlertMessage a = msg("CB_OPEN:A");
-        AlertMessage b = msg("CB_OPEN:B");
-        AlertMessage c = msg("CB_OPEN:C");
+        SingleAlert a = msg("CB_OPEN:A");
+        SingleAlert b = msg("CB_OPEN:B");
+        SingleAlert c = msg("CB_OPEN:C");
         doNothing().doThrow(new IllegalStateException("unexpected")).when(alertService).send(any());
 
         dispatcher.dispatch(a);
@@ -266,7 +265,7 @@ class AlertDispatcherTest {
             throw new RejectedExecutionException("full");
         };
         dispatcher = new AlertDispatcher(alertService, detectionService, metrics, properties, rejecting, scheduler);
-        AlertMessage a = msg("DLQ:topic");
+        SingleAlert a = msg("DLQ:topic");
 
         assertThatCode(() -> dispatcher.dispatch(a)).doesNotThrowAnyException();
 
