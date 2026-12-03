@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 반드시 ErrorEventProcessor(다른 Bean)에서 프록시를 통해 호출해야 @Retryable이 적용되며,
@@ -51,9 +52,7 @@ public class ErrorAlertService {
         metrics.alertSent(ErrorTypes.categoryOf(message.errorType()), latency);
         // 이력 저장 실패가 AlertSendException 외 예외로 새어 나가면 재시도 대상은 아니지만,
         // 의미상 발송은 성공했으므로 반드시 여기서 삼킨다
-        for (AlertMessage member : message.members()) {
-            this.saveHistory(member, AlertStatus.SENT, Duration.between(member.occurredAt(), now).toMillis(), null);
-        }
+        this.saveHistories(message.members(), AlertStatus.SENT, now, null);
     }
 
     @Recover
@@ -64,28 +63,32 @@ public class ErrorAlertService {
         metrics.alertFailed(ErrorTypes.categoryOf(message.errorType()));
         // 이력에 안 남는 상한 초과 항목도 쿨다운은 풀어야 한다 (안 풀면 쿨다운 동안 알림을 못 받는다)
         message.releasableDetections().forEach(detectionService::releaseCooldown);
-        for (AlertMessage member : message.members()) {
-            this.saveHistory(member, AlertStatus.FAILED, null, reason);
-        }
+        this.saveHistories(message.members(), AlertStatus.FAILED, null, reason);
     }
 
-    private void saveHistory(AlertMessage message, AlertStatus status, Long latencyMs, String failReason) {
+    /**
+     * 맴버 전체를 한 번의 saveAll(= 한 트랜잭션)로 저장한다. 저장 실패는 삼킨다 (이력은 부가 정보).
+     *
+     * @param sentAt    발송 성공 시각. 있으면 맴버별 감지 지연(ms)을 기록하고, 없으면(실패) null로 둔다.
+     */
+    private void saveHistories(List<SingleAlert> members, AlertStatus status, Instant sentAt, String failReason) {
         try {
-            errorAlertHistoryRepository.save(
-                    ErrorAlertHistory.builder()
-                            .errorType(message.errorType())
-                            .windowCount(message.detection().estimatedCount())
-                            .threshold(message.detection().threshold())
-                            .detectedBy(message.detection().detectedBy())
+            String reason = (failReason == null) ? null : failReason.substring(0, Math.min(failReason.length(), 500));
+            List<ErrorAlertHistory> histories = members.stream()
+                    .map(member -> ErrorAlertHistory.builder()
+                            .errorType(member.errorType())
+                            .windowCount(member.detection().estimatedCount())
+                            .threshold(member.detection().threshold())
+                            .detectedBy(member.detection().detectedBy())
                             .status(status)
-                            .detectionLatencyMs(latencyMs)
-                            .failReason(failReason == null ? null
-                                    : failReason.substring(0, Math.min(failReason.length(), 500)))
-                            .build()
-            );
+                            .detectionLatencyMs(sentAt == null ? null : Duration.between(member.occurredAt(), sentAt).toMillis())
+                            .failReason(reason)
+                            .build())
+                    .toList();
+            errorAlertHistoryRepository.saveAll(histories);
         } catch (Exception e) {
-            log.warn("[ErrorMonitor] 알림 이력 저장 실패. errorType={}, status={}",
-                    message.errorType(), status, e);
+            log.warn("[ErrorMonitor] 알림 이력 저장 실패. errorType={}, status={}, 건수={}",
+                    members.get(0).errorType(), status, members.size(), e);
         }
     }
 }

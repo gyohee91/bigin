@@ -21,6 +21,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -79,10 +80,17 @@ class ErrorAlertServiceTest {
                 .build();
     }
 
-    private ErrorAlertHistory savedHistory() {
-        ArgumentCaptor<ErrorAlertHistory> captor = ArgumentCaptor.forClass(ErrorAlertHistory.class);
-        verify(errorAlertHistoryRepository).save(captor.capture());
+    private List<ErrorAlertHistory> savedHistories() {
+        ArgumentCaptor<List<ErrorAlertHistory>> captor = ArgumentCaptor.forClass(List.class);
+        verify(errorAlertHistoryRepository).saveAll(captor.capture());
         return captor.getValue();
+    }
+
+
+    private ErrorAlertHistory savedHistory() {
+        List<ErrorAlertHistory> histories = savedHistories();
+        assertThat(histories).hasSize(1);
+        return histories.get(0);
     }
 
     @Test
@@ -144,7 +152,7 @@ class ErrorAlertServiceTest {
     @Test
     @DisplayName("발송은 성공했는데 이력 저장이 실패해도 재시도하지 않는다")
     void historySaveFailure_doesNotRetry() {
-        when(errorAlertHistoryRepository.save(any())).thenThrow(new RuntimeException("DB DOWN"));
+        when(errorAlertHistoryRepository.saveAll(any())).thenThrow(new RuntimeException("DB DOWN"));
 
         errorAlertService.send(message);
 
@@ -164,7 +172,8 @@ class ErrorAlertServiceTest {
 
         verify(detectionService).releaseCooldown(message.detection());
         verify(detectionService).releaseCooldown(omitted);
-        verify(errorAlertHistoryRepository, times(1)).save(any());   // 이력은 멤버 1건만
+        verify(errorAlertHistoryRepository, times(1)).saveAll(any());   // 이력은 멤버 1건만
+        assertThat(savedHistories()).hasSize(1);
     }
 
     @Test
@@ -179,5 +188,30 @@ class ErrorAlertServiceTest {
         verify(detectionService).releaseCooldown(message.detection());
         verify(metrics).alertFailed("HTTP_5XX");
         assertThat(savedHistory().getStatus()).isEqualTo(AlertStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("묶음 발송은 멤버 전체를 한 번의 saveAll 로 저장한다 (멤버별 감지 지연 기록)")
+    void group_savesAllMembersAtOnce() {
+        SingleAlert second = SingleAlert.builder()
+                .detection(new DetectionResult(DetectionResult.Decision.FIRED, "HTTP_5XX:IllegalStateException",
+                        15, 10, DetectedBy.REDIS, "token-2"))
+                .windowSeconds(60)
+                .occurredAt(Instant.now().minusSeconds(5))
+                .build();
+        AlertMessage group = AlertMessage.group(List.of(message, second), List.of());
+
+        errorAlertService.send(group);
+
+        verify(errorAlertHistoryRepository, times(1)).saveAll(any());
+        List<ErrorAlertHistory> histories = savedHistories();
+        assertThat(histories).extracting(ErrorAlertHistory::getErrorType)
+                .containsExactly("HTTP_5XX:NullPointerException", "HTTP_5XX:IllegalStateException");
+        assertThat(histories).allSatisfy(h -> {
+            assertThat(h.getStatus()).isEqualTo(AlertStatus.SENT);
+            assertThat(h.getDetectionLatencyMs()).isNotNull();
+        });
+        assertThat(histories.get(1).getDetectionLatencyMs())
+                .isGreaterThan(histories.get(0).getDetectionLatencyMs());   // 더 먼저 발생한 쪽 지연이 길다
     }
 }
