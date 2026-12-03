@@ -5,7 +5,6 @@ import com.ghyinc.finance.domain.errormonitor.entity.ErrorAlertHistory;
 import com.ghyinc.finance.domain.errormonitor.enums.AlertStatus;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorAlertHistoryRepository;
-import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.retry.annotation.Backoff;
@@ -49,7 +48,7 @@ public class ErrorAlertService {
         Instant now = clock.instant();
         // 감지 지연 매트릭은 알림 1건당 1회 (요약이면 가장 이른 발생 시각 기준 = 묶기로 늘어난 지연 포함)
         Duration latency = Duration.between(message.occurredAt(), now);
-        metrics.alertSent(ErrorTypes.categoryOf(message.errorType()), latency);
+        metrics.alertSent(message.category(), latency);
         // 이력 저장 실패가 AlertSendException 외 예외로 새어 나가면 재시도 대상은 아니지만,
         // 의미상 발송은 성공했으므로 반드시 여기서 삼킨다
         this.saveHistories(message.members(), AlertStatus.SENT, now, null);
@@ -60,7 +59,7 @@ public class ErrorAlertService {
         // 스택 트레이스에는 원인 예외(웹훅 URL 포함 가능)가 들어가므로 e를 로그에 넘기지 않는다.
         String reason = e instanceof AlertSendException ? e.getMessage() : e.getClass().getSimpleName();
         log.error("[ErrorMonitor] 알림 발송 최종 실패 - cooldown 해제. errorType={}, reason={}", message.errorType(), reason);
-        metrics.alertFailed(ErrorTypes.categoryOf(message.errorType()));
+        metrics.alertFailed(message.category());
         // 이력에 안 남는 상한 초과 항목도 쿨다운은 풀어야 한다 (안 풀면 쿨다운 동안 알림을 못 받는다)
         message.releasableDetections().forEach(detectionService::releaseCooldown);
         this.saveHistories(message.members(), AlertStatus.FAILED, null, reason);

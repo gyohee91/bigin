@@ -53,7 +53,7 @@ public class ErrorEvent extends BaseTimeEntity {
 
     public static ErrorEvent from(ErrorEventCommand command, int messageMaxLength) {
         return ErrorEvent.builder()
-                .errorType(truncate(command.errorType(), ERROR_TYPE_LENGTH))
+                .errorType(truncate(command.errorType().value(), ERROR_TYPE_LENGTH))
                 .source(command.source())
                 .httpStatus(command.httpStatus())
                 .path(truncate(command.path(), PATH_LENGTH))

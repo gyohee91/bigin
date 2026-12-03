@@ -2,7 +2,7 @@ package com.ghyinc.finance.domain.errormonitor.metrics;
 
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorCategory;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
-import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -97,18 +97,19 @@ class ErrorMonitorMetricsTest {
     }
 
     @Test
-    @DisplayName("ErrorTypes 가 만드는 모든 카테고리는 ErrorCategory 에 있다 (OTHER 로 새지 않는다)")
+    @DisplayName("ErrorType 가 만드는 모든 카테고리는 ErrorCategory 에 있다 (OTHER 로 새지 않는다)")
     void errorTypesCategories_areAllMapped() {
-        List<String> errorTypes = List.of(
-                ErrorTypes.serverError(new RuntimeException("x")),
-                ErrorTypes.circuitOpen("kakaoBank"),
-                ErrorTypes.retryExhausted("partnerRetry"),
-                ErrorTypes.dlq("loan-limit-completed"),
-                ErrorTypes.client("E001"));
+        List<ErrorType> errorTypes = List.of(
+                ErrorType.serverError(new RuntimeException("x")),
+                ErrorType.circuitOpen("kakaoBank"),
+                ErrorType.retryExhausted("partnerRetry"),
+                ErrorType.dlq("loan-limit-completed"),
+                ErrorType.client("E001"));
 
-        for (String errorType : errorTypes) {
-            assertThat(ErrorCategory.of(ErrorTypes.categoryOf(errorType)))
-                    .as(errorType).isNotEqualTo(ErrorCategory.OTHER);
+        for (ErrorType errorType : errorTypes) {
+            assertThat(errorType.errorCategory())
+                    .as(errorType.value())
+                    .isNotEqualTo(ErrorCategory.OTHER);
         }
     }
 

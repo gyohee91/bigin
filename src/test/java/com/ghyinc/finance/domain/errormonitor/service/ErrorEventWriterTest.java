@@ -6,6 +6,7 @@ import com.ghyinc.finance.domain.errormonitor.entity.ErrorEvent;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class ErrorEventWriterTest {
 
     private static ErrorEvent event(String message) {
         return ErrorEvent.from(
-                ErrorEventCommand.of("HTTP_5XX:X", ErrorSource.HTTP, 500, "/p", message), 500);
+                ErrorEventCommand.of(ErrorType.of("HTTP_5XX:X"), ErrorSource.HTTP, 500, "/p", message), 500);
     }
 
     @BeforeEach

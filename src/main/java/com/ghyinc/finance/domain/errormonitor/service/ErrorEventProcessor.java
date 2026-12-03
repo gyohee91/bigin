@@ -8,7 +8,6 @@ import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionServic
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorEventCommand;
 import com.ghyinc.finance.domain.errormonitor.entity.ErrorEvent;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
-import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -43,12 +42,12 @@ public class ErrorEventProcessor {
                 detectionService.releaseCooldown(result);
             }
         } else if (result.suppressed()) {
-            metrics.suppressed(ErrorTypes.categoryOf(command.errorType()));
+            metrics.suppressed(command.errorType().category());
         }
 
         try {
             // 상한을 넘으면 이력만 건너뛴다. 알림을 일으킨 이벤트는 항상 남긴다.
-            boolean allowed = errorEventSampler.shouldPersist(command.errorType());
+            boolean allowed = errorEventSampler.shouldPersist(command.errorType().category());
             if (allowed || result.fired()) {
                 // 이력 큐에 넣기만 한다 - DB가 느리거나 죽어도 감지 스레드는 막히지 않는다
                 errorEventWriter.enqueue(ErrorEvent.from(command, properties.getMessageMaxLength()));
@@ -56,18 +55,18 @@ public class ErrorEventProcessor {
                 metrics.persistSampledOut();
             }
         } catch (Exception e) {
-            log.warn("[ErrorMonitor] 에러 이력 저장 실패. errorType={}", command.errorType(), e);
+            log.warn("[ErrorMonitor] 에러 이력 저장 실패. errorType={}", command.errorType().value(), e);
         }
     }
 
     private DetectionResult detect(ErrorEventCommand command) {
         try {
-            return detectionService.detect(command.errorType(), command.occurredAt());
+            return detectionService.detect(command.errorType().value(), command.occurredAt());
         } catch (Exception e) {
             // Redis / DB Fallback 모두 실패 - 이 이벤트는 감지되지 못한다. 대시보드에 보이도록 센다.
-            metrics.detectionFailed(command.errorType());
+            metrics.detectionFailed(command.errorType().category());
             log.error("[ErrorMonitor] 감지 실패. errorType={}", command.errorType(), e);
-            return DetectionResult.normal(command.errorType());
+            return DetectionResult.normal(command.errorType().value());
         }
     }
 }

@@ -11,6 +11,7 @@ import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class ErrorEventProcessorTest {
     @BeforeEach
     void setUp() {
         processor = new ErrorEventProcessor(alertDispatcher, detectionService, properties, metrics, errorEventWriter, sampler);
-        command = ErrorEventCommand.of(ERROR_TYPE, ErrorSource.HTTP, 500, "/api/x", "boom");
+        command = ErrorEventCommand.of(ErrorType.of(ERROR_TYPE), ErrorSource.HTTP, 500, "/api/x", "boom");
         lenient().when(sampler.shouldPersist(any())).thenReturn(true);
     }
 

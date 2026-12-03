@@ -4,7 +4,6 @@ import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
-import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
@@ -114,7 +113,7 @@ public class DoorayAlertSender implements AlertSender {
         List<SingleAlert> members = message.members();
         int total = members.size() + message.omittedCount();
         StringBuilder text = new StringBuilder();
-        text.append("[에러 급증 감지] ").append(ErrorTypes.categoryOf(message.errorType()))
+        text.append("[에러 급증 감지] ").append(message.category())
                 .append(" - 직전 알림 이후 ").append(total).append("개 항목 추가\n")
                 .append("- 기준: 최근 ").append(message.windowSeconds()).append("초\n")
                 .append("- 최초 발생: ").append(TIME_FORMATTER.format(message.occurredAt())).append('\n')

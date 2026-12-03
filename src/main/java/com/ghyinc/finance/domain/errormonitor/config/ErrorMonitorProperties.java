@@ -1,6 +1,6 @@
 package com.ghyinc.finance.domain.errormonitor.config;
 
-import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
@@ -103,6 +103,6 @@ public class ErrorMonitorProperties {
         if (exact != null) {
             return exact;
         }
-        return thresholds.getOrDefault(ErrorTypes.categoryOf(errorType), defaultThreshold);
+        return thresholds.getOrDefault(ErrorType.of(errorType).category(), defaultThreshold);
     }
 }

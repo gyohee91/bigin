@@ -4,7 +4,6 @@ import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionService;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
-import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -88,7 +87,7 @@ public class AlertDispatcher {
             return;
         }
 
-        String category = ErrorTypes.categoryOf(message.errorType());
+        String category = message.category();
         Group group = groups.computeIfAbsent(category, k -> new Group());
 
         synchronized (group) {
@@ -169,6 +168,6 @@ public class AlertDispatcher {
 
     private void onAlertFailed(AlertMessage message) {
         message.releasableDetections().forEach(detectionService::releaseCooldown);
-        metrics.alertFailed(ErrorTypes.categoryOf(message.errorType()));
+        metrics.alertFailed(message.category());
     }
 }

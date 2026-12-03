@@ -1,6 +1,5 @@
 package com.ghyinc.finance.domain.errormonitor.alert;
 
-import com.ghyinc.finance.domain.errormonitor.support.ErrorTypes;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -21,7 +20,7 @@ public class LogAlertSender implements AlertSender {
                     .map(m -> m.errorType() + "(" + m.detection().estimatedCount() + ")")
                     .collect(Collectors.joining(", "));
             log.error("[ErrorMonitor][ALERT] 에러 급증 감지(묶음). category={}, 항목={}개(+{}개 생략), 목록={}",
-                    ErrorTypes.categoryOf(message.errorType()), message.members().size(),
+                    group.category(), group.members().size(),
                     group.omittedCount(), items);
             return;
         }

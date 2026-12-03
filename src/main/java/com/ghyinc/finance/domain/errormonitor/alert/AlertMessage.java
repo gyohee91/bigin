@@ -2,6 +2,7 @@ package com.ghyinc.finance.domain.errormonitor.alert;
 
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorEventCommand;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +30,13 @@ public sealed interface AlertMessage permits SingleAlert, GroupAlert {
 
     default String errorType() {
         return detection().errorType();
+    }
+
+    /**
+     * errorType의 카테고리 접두사
+     */
+    default String category() {
+        return ErrorType.of(errorType()).category();
     }
 
     static SingleAlert of(ErrorEventCommand command, DetectionResult detection, int windowSeconds) {

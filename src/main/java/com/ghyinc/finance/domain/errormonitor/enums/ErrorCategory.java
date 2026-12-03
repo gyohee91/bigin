@@ -5,7 +5,7 @@ import com.ghyinc.finance.global.metrics.MetricTag;
 import java.util.Objects;
 
 /**
- * ErrorTypes가 만드는 errorType 접두사. 지표 태그의 카디널리티를 이 집합으로 제한한다.
+ * ErrorType가 만드는 errorType 접두사. 지표 태그의 카디널리티를 이 집합으로 제한한다.
  */
 public enum ErrorCategory implements MetricTag {
     HTTP_5XX, CB_OPEN, RETRY_EXHAUSTED, DLQ, CLIENT,
