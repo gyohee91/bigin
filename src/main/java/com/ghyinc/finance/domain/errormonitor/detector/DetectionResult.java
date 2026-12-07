@@ -1,10 +1,11 @@
 package com.ghyinc.finance.domain.errormonitor.detector;
 
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 
 public record DetectionResult(
         Decision decision,
-        String errorType,
+        ErrorType errorType,
         long estimatedCount,
         long threshold,
         DetectedBy detectedBy,
@@ -14,7 +15,7 @@ public record DetectionResult(
         NORMAL, FIRED, SUPPRESSED
     }
 
-    public static DetectionResult normal(String errorType) {
+    public static DetectionResult normal(ErrorType errorType) {
         return new DetectionResult(Decision.NORMAL, errorType, 0, 0, null, null);
     }
 

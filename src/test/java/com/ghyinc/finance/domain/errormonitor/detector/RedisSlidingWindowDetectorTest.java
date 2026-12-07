@@ -2,6 +2,7 @@ package com.ghyinc.finance.domain.errormonitor.detector;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.*;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
@@ -34,7 +35,7 @@ class RedisSlidingWindowDetectorTest {
 
     ErrorMonitorProperties properties;
     RedisSlidingWindowDetector detector;
-    String errorType;
+    ErrorType errorType;
 
     @BeforeAll
     static void connect() {
@@ -63,7 +64,7 @@ class RedisSlidingWindowDetectorTest {
         properties.setDefaultThreshold(5);
         properties.setCooldownSeconds(300);
         detector = new RedisSlidingWindowDetector(properties, redis);
-        errorType = "HTTP_5XX:T" + UUID.randomUUID().toString().replace("-", "");
+        errorType = ErrorType.of("HTTP_5XX:T" + UUID.randomUUID().toString().replace("-", ""));
     }
 
     @AfterEach
@@ -121,7 +122,7 @@ class RedisSlidingWindowDetectorTest {
         @DisplayName("카테고리 임계값(CB_OPEN: 1)이 적용되어 첫 건에서 바로 FIRED (thresholdOf 수정 필요)")
         void categoryThreshold_firesOnFirst() {
             properties.getThresholds().put("CB_OPEN", 1L);
-            String cbType = "CB_OPEN:K" + UUID.randomUUID().toString().replace("-", "");
+            ErrorType cbType = ErrorType.of("CB_OPEN:K" + UUID.randomUUID().toString().replace("-", ""));
             try {
                 DetectionResult result = detector.detect(cbType, at(0));
 
@@ -137,7 +138,7 @@ class RedisSlidingWindowDetectorTest {
         @DisplayName("errorType 정확 일치 임계값이 카테고리 임계값보다 우선한다")
         void exactThreshold_overridesCategory() {
             properties.getThresholds().put("HTTP_5XX", 100L);
-            properties.getThresholds().put(errorType, 2L);
+            properties.getThresholds().put(errorType.value(), 2L);
 
             detectTimes(1, 0);
             DetectionResult result = detector.detect(errorType, at(0));
@@ -149,7 +150,7 @@ class RedisSlidingWindowDetectorTest {
         @Test
         @DisplayName("errorType 이 다르면 카운트와 쿨다운이 서로 독립이다")
         void differentErrorTypes_areIndependent() {
-            String other = "HTTP_5XX:O" + UUID.randomUUID().toString().replace("-", "");
+            ErrorType other = ErrorType.of("HTTP_5XX:O" + UUID.randomUUID().toString().replace("-", ""));
             try {
                 detectTimes(5, 0);   // errorType 은 FIRED 상태
 

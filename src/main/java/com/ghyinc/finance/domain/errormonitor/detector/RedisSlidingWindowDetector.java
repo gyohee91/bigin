@@ -3,6 +3,7 @@ package com.ghyinc.finance.domain.errormonitor.detector;
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -74,7 +75,7 @@ public class RedisSlidingWindowDetector implements ErrorSpikeDetector {
     }
 
     @Override
-    public DetectionResult detect(String errorType, Instant occurredAt) {
+    public DetectionResult detect(ErrorType errorType, Instant occurredAt) {
         long windowMills = properties.getWindowSeconds() * 1000L;
         long epochMills = occurredAt.toEpochMilli();
         long bucket = epochMills / windowMills;
@@ -110,16 +111,16 @@ public class RedisSlidingWindowDetector implements ErrorSpikeDetector {
     }
 
     @Override
-    public void releaseCooldown(String errorType, String cooldownToken) {
+    public void releaseCooldown(ErrorType errorType, String cooldownToken) {
         // 토큰은 KEYS가 아니라 ARGV로 넘겨야 한다
         redisTemplate.execute(RELEASE_SCRIPT, List.of(cooldownKey(errorType)), cooldownToken);
     }
 
-    static String bucketKey(String errorType, long bucket) {
-        return KEY_PREFIX + "{" + errorType + "}:" + bucket;
+    static String bucketKey(ErrorType errorType, long bucket) {
+        return KEY_PREFIX + "{" + errorType.value() + "}:" + bucket;
     }
 
-    static String cooldownKey(String errorType) {
-        return KEY_PREFIX + "{" + errorType + "}:cooldown";
+    static String cooldownKey(ErrorType errorType) {
+        return KEY_PREFIX + "{" + errorType.value() + "}:cooldown";
     }
 }

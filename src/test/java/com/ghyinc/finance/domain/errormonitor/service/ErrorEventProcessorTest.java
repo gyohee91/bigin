@@ -47,7 +47,7 @@ class ErrorEventProcessorTest {
 
     private DetectionResult decision(Decision decision) {
         String token = decision == Decision.FIRED ? "token" : null;
-        return new DetectionResult(decision, ERROR_TYPE, 12, 10, DetectedBy.REDIS, token);
+        return new DetectionResult(decision, ErrorType.of(ERROR_TYPE), 12, 10, DetectedBy.REDIS, token);
     }
 
     @Test
@@ -60,7 +60,7 @@ class ErrorEventProcessorTest {
 
         ArgumentCaptor<SingleAlert> captor = ArgumentCaptor.forClass(SingleAlert.class);
         verify(alertDispatcher).dispatch(captor.capture());
-        assertThat(captor.getValue().errorType()).isEqualTo(ERROR_TYPE);
+        assertThat(captor.getValue().errorType().value()).isEqualTo(ERROR_TYPE);
         assertThat(captor.getValue().detection()).isSameAs(fired);
         assertThat(captor.getValue().windowSeconds()).isEqualTo(properties.getWindowSeconds());
         verify(errorEventWriter).enqueue(any(ErrorEvent.class));
@@ -127,7 +127,7 @@ class ErrorEventProcessorTest {
     @DisplayName("상한을 넘어 샘플링되면 이력은 저장하지 않고 sampled_out으로 센다 (감지/억제 경로는 그대로)")
     void sampledOut_skipsPersistence() {
         when(detectionService.detect(any(), any())).thenReturn(decision(Decision.NORMAL));
-        when(sampler.shouldPersist(ERROR_TYPE)).thenReturn(false);
+        when(sampler.shouldPersist(ErrorType.of(ERROR_TYPE))).thenReturn(false);
 
         processor.process(command);
 
@@ -139,7 +139,7 @@ class ErrorEventProcessorTest {
     @DisplayName("알림을 일으킨 FIRED 이벤트는 상한을 넘어도 항상 저장한다")
     void firedIsAlwaysPersisted() {
         when(detectionService.detect(any(), any())).thenReturn(decision(Decision.FIRED));
-        when(sampler.shouldPersist(ERROR_TYPE)).thenReturn(false);
+        when(sampler.shouldPersist(ErrorType.of(ERROR_TYPE))).thenReturn(false);
 
         processor.process(command);
 

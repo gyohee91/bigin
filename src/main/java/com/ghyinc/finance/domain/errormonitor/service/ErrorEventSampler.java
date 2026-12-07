@@ -1,6 +1,7 @@
 package com.ghyinc.finance.domain.errormonitor.service;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +24,7 @@ import java.util.Objects;
 public class ErrorEventSampler {
     private final ErrorMonitorProperties properties;
     private final Clock clock;
-    private final Cache<String, Window> windows = Caffeine.newBuilder()
+    private final Cache<ErrorType, Window> windows = Caffeine.newBuilder()
             .maximumSize(10_000)
             .expireAfterAccess(Duration.ofMinutes(2))
             .build();
@@ -42,7 +43,7 @@ public class ErrorEventSampler {
     /**
      * 이 이벤트의 이력을 저장해도 되는지. 상한을 넘으면 false
      */
-    public boolean shouldPersist(String errorType) {
+    public boolean shouldPersist(ErrorType errorType) {
         int configured = properties.getPersist().getSamplePerTypePerMinute();
         if (configured <= 0) {
             return true;

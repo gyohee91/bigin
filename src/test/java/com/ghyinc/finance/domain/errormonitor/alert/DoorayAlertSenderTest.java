@@ -3,6 +3,7 @@ package com.ghyinc.finance.domain.errormonitor.alert;
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,7 +40,7 @@ class DoorayAlertSenderTest {
 
     private static AlertMessage message(DetectedBy by, String sample) {
         return AlertMessage.builder()
-                .detection(new DetectionResult(DetectionResult.Decision.FIRED, "HTTP_5XX:NullPointerException", 12, 10, by, "token"))
+                .detection(new DetectionResult(DetectionResult.Decision.FIRED, ErrorType.of("HTTP_5XX:NullPointerException"), 12, 10, by, "token"))
                 .windowSeconds(60)
                 .occurredAt(Instant.parse("2026-11-30T07:04:12Z"))
                 .requestId("req-1")

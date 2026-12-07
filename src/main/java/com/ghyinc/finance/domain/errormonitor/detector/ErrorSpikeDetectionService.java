@@ -2,6 +2,7 @@ package com.ghyinc.finance.domain.errormonitor.detector;
 
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +40,7 @@ public class ErrorSpikeDetectionService {
     /**
      * 평시에는 Redis, 서킷이 열렸거나 Redis가 실패하면 DB 폴백
      */
-    public DetectionResult detect(String errorType, Instant occurredAt) {
+    public DetectionResult detect(ErrorType errorType, Instant occurredAt) {
         try {
             return circuitBreaker.executeSupplier(() -> redisDetector.detect(errorType, occurredAt));
         } catch (Exception e) {
@@ -65,7 +66,7 @@ public class ErrorSpikeDetectionService {
             detector.releaseCooldown(result.errorType(), result.cooldownToken());
         } catch (Exception e) {
             // 해제 실패 시 TTL(cooldownSeconds) 경과 후 자연 해제
-            log.warn("[ErrorMonitor] cooldown 해제 실패. errorType={}", result.cooldownToken(), e);
+            log.warn("[ErrorMonitor] cooldown 해제 실패. errorType={}", result.errorType(), e);
         }
     }
 }

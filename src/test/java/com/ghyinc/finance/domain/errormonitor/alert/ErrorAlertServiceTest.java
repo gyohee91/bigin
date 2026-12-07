@@ -7,6 +7,7 @@ import com.ghyinc.finance.domain.errormonitor.enums.AlertStatus;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorAlertHistoryRepository;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ class ErrorAlertServiceTest {
     void setUp() {
         reset(alertSender, errorAlertHistoryRepository, detectionService, metrics);
         DetectionResult detection = new DetectionResult(
-                DetectionResult.Decision.FIRED, "HTTP_5XX:NullPointerException", 12, 10, DetectedBy.REDIS, "token");
+                DetectionResult.Decision.FIRED, ErrorType.of("HTTP_5XX:NullPointerException"), 12, 10, DetectedBy.REDIS, "token");
         message = AlertMessage.builder()
                 .detection(detection)
                 .windowSeconds(60)
@@ -164,7 +165,7 @@ class ErrorAlertServiceTest {
     @DisplayName("요약 발송이 최종 실패하면 이력에 안 남는 상한 초과 항목의 쿨다운도 해제한다")
     void recover_releasesOmittedDetections() {
         DetectionResult omitted = new DetectionResult(
-                DetectionResult.Decision.FIRED, "HTTP_5XX:Omitted", 12, 10, DetectedBy.REDIS, "token-omitted");
+                DetectionResult.Decision.FIRED, ErrorType.of("HTTP_5XX:Omitted"), 12, 10, DetectedBy.REDIS, "token-omitted");
         AlertMessage group = AlertMessage.group(java.util.List.of(message), java.util.List.of(omitted));
         doThrow(new AlertSendException("fail", null)).when(alertSender).send(any());
 
@@ -194,7 +195,7 @@ class ErrorAlertServiceTest {
     @DisplayName("묶음 발송은 멤버 전체를 한 번의 saveAll 로 저장한다 (멤버별 감지 지연 기록)")
     void group_savesAllMembersAtOnce() {
         SingleAlert second = SingleAlert.builder()
-                .detection(new DetectionResult(DetectionResult.Decision.FIRED, "HTTP_5XX:IllegalStateException",
+                .detection(new DetectionResult(DetectionResult.Decision.FIRED, ErrorType.of("HTTP_5XX:IllegalStateException"),
                         15, 10, DetectedBy.REDIS, "token-2"))
                 .windowSeconds(60)
                 .occurredAt(Instant.now().minusSeconds(5))

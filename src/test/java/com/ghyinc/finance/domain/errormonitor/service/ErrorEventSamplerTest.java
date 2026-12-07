@@ -1,6 +1,7 @@
 package com.ghyinc.finance.domain.errormonitor.service;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ import java.time.ZoneOffset;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ErrorEventSamplerTest {
-    static final String TYPE = "HTTP_5XX:NullPointerException";
+    static final ErrorType TYPE = ErrorType.of("HTTP_5XX:NullPointerException");
 
     /**
      * 테스트가 시간을 직접 움직이는 시계
@@ -76,17 +77,17 @@ class ErrorEventSamplerTest {
     @Test
     @DisplayName("errorType 별로 따로 센다")
     void perType() {
-        for (int i = 0; i < 4; i++) sampler.shouldPersist("HTTP_5XX:A");
+        for (int i = 0; i < 4; i++) sampler.shouldPersist(ErrorType.of("HTTP_5XX:A"));
 
-        assertThat(sampler.shouldPersist("HTTP_5XX:A")).isFalse();
-        assertThat(sampler.shouldPersist("HTTP_5XX:B")).isTrue();
+        assertThat(sampler.shouldPersist(ErrorType.of("HTTP_5XX:A"))).isFalse();
+        assertThat(sampler.shouldPersist(ErrorType.of("HTTP_5XX:B"))).isTrue();
     }
 
     @Test
     @DisplayName("상한은 해당 타입의 임계값 아래로 내려가지 않는다 (DB fallback이 임계값에 닿을 수 있어야 한다)")
     void capIsAtLeastThreshold() {
         properties.getThresholds().put("RETRY_EXHAUSTED", 20L);
-        String type = "RETRY_EXHAUSTED:KAKAO_BANK";
+        ErrorType type = ErrorType.of("RETRY_EXHAUSTED:KAKAO_BANK");
 
         int allowed = 0;
         for (int i = 0; i < 50; i++) {

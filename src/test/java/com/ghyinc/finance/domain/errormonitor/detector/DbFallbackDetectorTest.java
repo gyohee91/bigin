@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.*;
 class DbFallbackDetectorTest {
     static final Instant NOW = Instant.parse("2026-12-01T00:00:00Z");
     static final String ERROR_TYPE = "HTTP_5XX:NullPointerException";
+    static final ErrorType ET = ErrorType.of(ERROR_TYPE);
 
     @Mock
     ErrorEventRepository errorEventRepository;
@@ -53,7 +55,7 @@ class DbFallbackDetectorTest {
         properties.getThresholds().put("CB_OPEN", 1L);
         givenDbCount(0);
 
-        DetectionResult result = dbFallbackDetector.detect("CB_OPEN:KAKAO_BANK", NOW);
+        DetectionResult result = dbFallbackDetector.detect(ErrorType.of("CB_OPEN:KAKAO_BANK"), NOW);
 
         assertThat(result.fired()).isTrue();
         assertThat(result.estimatedCount()).isEqualTo(1);
@@ -67,7 +69,7 @@ class DbFallbackDetectorTest {
         properties.setDefaultThreshold(1);
         givenDbCount(0);
 
-        DetectionResult fired = dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        DetectionResult fired = dbFallbackDetector.detect(ET, NOW);
 
         assertThat(fired.fired()).isTrue();
         assertThat(fired.cooldownToken()).isNotBlank();
@@ -78,9 +80,9 @@ class DbFallbackDetectorTest {
     void estimate_isDbCountPlusObserved() {
         givenDbCount(3);
 
-        DetectionResult first = dbFallbackDetector.detect(ERROR_TYPE, NOW);
-        DetectionResult second = dbFallbackDetector.detect(ERROR_TYPE, NOW);
-        DetectionResult third = dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        DetectionResult first = dbFallbackDetector.detect(ET, NOW);
+        DetectionResult second = dbFallbackDetector.detect(ET, NOW);
+        DetectionResult third = dbFallbackDetector.detect(ET, NOW);
 
         assertThat(first.decision()).isEqualTo(Decision.NORMAL);
         assertThat(first.estimatedCount()).isEqualTo(4);
@@ -97,7 +99,7 @@ class DbFallbackDetectorTest {
         properties.setDefaultThreshold(1000);
 
         for (int i = 0; i < 20; i++)
-            dbFallbackDetector.detect(ERROR_TYPE, NOW);
+            dbFallbackDetector.detect(ET, NOW);
 
         verify(errorEventRepository, times(1)).countByErrorTypeAndOccurredAtGreaterThanEqual(eq(ERROR_TYPE), any());
     }
@@ -108,9 +110,9 @@ class DbFallbackDetectorTest {
         givenDbCount(0);
         properties.setDefaultThreshold(1000);
 
-        dbFallbackDetector.detect("HTTP_5XX:A", NOW);
-        dbFallbackDetector.detect("HTTP_5XX:B", NOW);
-        dbFallbackDetector.detect("HTTP_5XX:A", NOW);
+        dbFallbackDetector.detect(ErrorType.of("HTTP_5XX:A"), NOW);
+        dbFallbackDetector.detect(ErrorType.of("HTTP_5XX:B"), NOW);
+        dbFallbackDetector.detect(ErrorType.of("HTTP_5XX:A"), NOW);
 
         verify(errorEventRepository, times(1)).countByErrorTypeAndOccurredAtGreaterThanEqual(eq("HTTP_5XX:A"), any());
         verify(errorEventRepository, times(1)).countByErrorTypeAndOccurredAtGreaterThanEqual(eq("HTTP_5XX:B"), any());
@@ -121,7 +123,7 @@ class DbFallbackDetectorTest {
     void queriesWindowStart() {
         givenDbCount(0);
 
-        dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        dbFallbackDetector.detect(ET, NOW);
 
         ArgumentCaptor<LocalDateTime> from = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(errorEventRepository).countByErrorTypeAndOccurredAtGreaterThanEqual(eq(ERROR_TYPE), from.capture());
@@ -137,9 +139,9 @@ class DbFallbackDetectorTest {
         dbFallbackDetector = new DbFallbackDetector(errorEventRepository, properties);
         givenDbCount(0);
 
-        dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        dbFallbackDetector.detect(ET, NOW);
         Thread.sleep(1_200);
-        dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        dbFallbackDetector.detect(ET, NOW);
 
         verify(errorEventRepository, times(2)).countByErrorTypeAndOccurredAtGreaterThanEqual(eq(ERROR_TYPE), any());
     }
@@ -151,9 +153,9 @@ class DbFallbackDetectorTest {
         when(errorEventRepository.countByErrorTypeAndOccurredAtGreaterThanEqual(anyString(), any(LocalDateTime.class)))
                 .thenThrow(new RuntimeException("db down"));
 
-        assertThatCode(() -> dbFallbackDetector.detect(ERROR_TYPE, NOW)).doesNotThrowAnyException();
-        DetectionResult second = dbFallbackDetector.detect(ERROR_TYPE, NOW);
-        DetectionResult third = dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        assertThatCode(() -> dbFallbackDetector.detect(ET, NOW)).doesNotThrowAnyException();
+        DetectionResult second = dbFallbackDetector.detect(ET, NOW);
+        DetectionResult third = dbFallbackDetector.detect(ET, NOW);
 
         assertThat(second.decision()).isEqualTo(Decision.NORMAL);
         assertThat(second.estimatedCount()).isEqualTo(2);
@@ -167,11 +169,11 @@ class DbFallbackDetectorTest {
     void releaseWithOwnToken_allowsNextFire() {
         properties.setDefaultThreshold(1);
         givenDbCount(0);
-        DetectionResult fired = dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        DetectionResult fired = dbFallbackDetector.detect(ET, NOW);
 
-        dbFallbackDetector.releaseCooldown(ERROR_TYPE, fired.cooldownToken());
+        dbFallbackDetector.releaseCooldown(ET, fired.cooldownToken());
 
-        assertThat(dbFallbackDetector.detect(ERROR_TYPE, NOW).fired()).isTrue();
+        assertThat(dbFallbackDetector.detect(ET, NOW).fired()).isTrue();
     }
 
     @Test
@@ -179,11 +181,11 @@ class DbFallbackDetectorTest {
     void releaseWithWrongToken_keepsCooldown() {
         properties.setDefaultThreshold(1);
         givenDbCount(0);
-        dbFallbackDetector.detect(ERROR_TYPE, NOW);
+        dbFallbackDetector.detect(ET, NOW);
 
-        dbFallbackDetector.releaseCooldown(ERROR_TYPE, "someone-else");
+        dbFallbackDetector.releaseCooldown(ET, "someone-else");
 
-        assertThat(dbFallbackDetector.detect(ERROR_TYPE, NOW).suppressed()).isTrue();
+        assertThat(dbFallbackDetector.detect(ET, NOW).suppressed()).isTrue();
     }
 
     @Test
@@ -193,11 +195,11 @@ class DbFallbackDetectorTest {
         properties.setCooldownSeconds(1);
         dbFallbackDetector = new DbFallbackDetector(errorEventRepository, properties);
         givenDbCount(0);
-        dbFallbackDetector.detect(ERROR_TYPE, NOW);
-        assertThat(dbFallbackDetector.detect(ERROR_TYPE, NOW).suppressed()).isTrue();
+        dbFallbackDetector.detect(ET, NOW);
+        assertThat(dbFallbackDetector.detect(ET, NOW).suppressed()).isTrue();
 
         Thread.sleep(1_200);
 
-        assertThat(dbFallbackDetector.detect(ERROR_TYPE, NOW).fired()).isTrue();
+        assertThat(dbFallbackDetector.detect(ET, NOW).fired()).isTrue();
     }
 }

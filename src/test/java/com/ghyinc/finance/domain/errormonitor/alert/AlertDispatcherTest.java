@@ -6,6 +6,7 @@ import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionServic
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,7 @@ class AlertDispatcherTest {
     }
 
     private static SingleAlert msg(String errorType) {
-        DetectionResult detection = new DetectionResult(Decision.FIRED, errorType, 3, 1,
+        DetectionResult detection = new DetectionResult(Decision.FIRED, ErrorType.of(errorType), 3, 1,
                 DetectedBy.REDIS, "tok-" + errorType);
         return AlertMessage.builder().detection(detection).windowSeconds(60).occurredAt(T0).build();
     }
@@ -87,7 +88,7 @@ class AlertDispatcherTest {
         dispatcher.dispatch(msg("CB_OPEN:C"));
 
         List<AlertMessage> sent = sent(1);
-        assertThat(sent.get(0).errorType()).isEqualTo("CB_OPEN:A");
+        assertThat(sent.get(0).errorType().value()).isEqualTo("CB_OPEN:A");
         verify(scheduler).schedule(any(Runnable.class), eq(10L), eq(TimeUnit.SECONDS));
         verify(metrics, times(2)).grouped("CB_OPEN");
     }
@@ -113,7 +114,7 @@ class AlertDispatcherTest {
         scheduledFlush(0).run();
 
         GroupAlert summary = (GroupAlert) sent(2).get(1);
-        assertThat(summary.members()).extracting(AlertMessage::errorType)
+        assertThat(summary.members()).extracting(m -> m.errorType().value())
                 .containsExactly("CB_OPEN:B", "CB_OPEN:C");
         assertThat(summary.omittedCount()).isZero();
     }
@@ -128,7 +129,7 @@ class AlertDispatcherTest {
 
         AlertMessage second = sent(2).get(1);
         assertThat(second).isInstanceOf(SingleAlert.class);
-        assertThat(second.errorType()).isEqualTo("CB_OPEN:B");
+        assertThat(second.errorType().value()).isEqualTo("CB_OPEN:B");
     }
 
     @Test
@@ -154,7 +155,7 @@ class AlertDispatcherTest {
 
         sent(2);                                    // A, B 만 나갔다
         scheduledFlush(1).run();
-        assertThat(sent(3).get(2).errorType()).isEqualTo("CB_OPEN:C");
+        assertThat(sent(3).get(2).errorType().value()).isEqualTo("CB_OPEN:C");
     }
 
     @Test
@@ -168,7 +169,7 @@ class AlertDispatcherTest {
         scheduledFlush(0).run();
 
         GroupAlert summary = (GroupAlert) sent(2).get(1);
-        assertThat(summary.members()).extracting(AlertMessage::errorType)
+        assertThat(summary.members()).extracting(m -> m.errorType().value())
                 .containsExactly("CB_OPEN:B", "CB_OPEN:C");
         assertThat(summary.omittedCount()).isEqualTo(2);
     }
@@ -209,7 +210,7 @@ class AlertDispatcherTest {
 
         GroupAlert summary = (GroupAlert) sent(2).get(1);
         assertThat(summary.omittedCount()).isEqualTo(2);
-        assertThat(summary.omittedDetections()).extracting(DetectionResult::errorType)
+        assertThat(summary.omittedDetections()).extracting(d -> d.errorType().value())
                 .containsExactly("CB_OPEN:C", "CB_OPEN:D");
     }
 
@@ -286,7 +287,7 @@ class AlertDispatcherTest {
         scheduledFlush(0).run();                                      // 예외가 새지 않아야 한다
         dispatcher.dispatch(msg("CB_OPEN:C"));                        // 윈도우가 닫혔으므로 즉시 발송
 
-        assertThat(sent(3)).extracting(AlertMessage::errorType)
+        assertThat(sent(3)).extracting(m -> m.errorType().value())
                 .containsExactly("CB_OPEN:A", "CB_OPEN:B", "CB_OPEN:C");
     }
 
@@ -304,7 +305,7 @@ class AlertDispatcherTest {
         assertThatThrownBy(() -> scheduledFlush(0).run()).isInstanceOf(AssertionError.class);
         dispatcher.dispatch(msg("CB_OPEN:C"));
 
-        assertThat(sent(2)).extracting(AlertMessage::errorType)
+        assertThat(sent(2)).extracting(m -> m.errorType().value())
                 .containsExactly("CB_OPEN:A", "CB_OPEN:C");           // B 는 Error 로 발송 전에 중단
     }
 

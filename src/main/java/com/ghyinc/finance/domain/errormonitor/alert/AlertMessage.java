@@ -28,7 +28,7 @@ public sealed interface AlertMessage permits SingleAlert, GroupAlert {
     /** 쿨다운 해제의 단위. 이력에는 안 남는 상한 초과 항목까지 포함한다. */
     List<DetectionResult> releasableDetections();
 
-    default String errorType() {
+    default ErrorType errorType() {
         return detection().errorType();
     }
 
@@ -36,7 +36,7 @@ public sealed interface AlertMessage permits SingleAlert, GroupAlert {
      * errorType의 카테고리 접두사
      */
     default String category() {
-        return ErrorType.of(errorType()).category();
+        return errorType().category();
     }
 
     static SingleAlert of(ErrorEventCommand command, DetectionResult detection, int windowSeconds) {

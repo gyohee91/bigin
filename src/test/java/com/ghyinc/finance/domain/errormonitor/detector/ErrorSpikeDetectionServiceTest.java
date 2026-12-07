@@ -3,6 +3,7 @@ package com.ghyinc.finance.domain.errormonitor.detector;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,7 +22,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ErrorSpikeDetectionServiceTest {
     static final Instant NOW = Instant.parse("2026-12-01T00:00:00Z");
-    static final String TYPE = "CB_OPEN:KAKAO";
+    static final ErrorType TYPE = ErrorType.of("CB_OPEN:KAKAO");
 
     @Mock RedisSlidingWindowDetector redisDetector;
     @Mock DbFallbackDetector dbFallbackDetector;

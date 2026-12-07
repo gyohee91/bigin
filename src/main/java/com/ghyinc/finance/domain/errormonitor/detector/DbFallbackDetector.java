@@ -5,6 +5,7 @@ import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
@@ -40,8 +41,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public class DbFallbackDetector implements ErrorSpikeDetector {
     private final ErrorEventRepository errorEventRepository;
     private final ErrorMonitorProperties properties;
-    private final Cache<String, SnapShot> snapShotCache;
-    private final Cache<String, String> cooldownCache;
+    private final Cache<ErrorType, SnapShot> snapShotCache;
+    private final Cache<ErrorType, String> cooldownCache;
 
     private record SnapShot(long dbCount, AtomicLong observed) {
         static SnapShot of(long dbCount) {
@@ -74,7 +75,7 @@ public class DbFallbackDetector implements ErrorSpikeDetector {
     }
 
     @Override
-    public DetectionResult detect(String errorType, Instant occurredAt) {
+    public DetectionResult detect(ErrorType errorType, Instant occurredAt) {
         long threshold = properties.thresholdOf(errorType);
         SnapShot snapShot = snapShotCache.get(errorType, type -> this.takeSnapShot(errorType, occurredAt));
         long estimated = snapShot.dbCount() + snapShot.observed().incrementAndGet();
@@ -98,14 +99,14 @@ public class DbFallbackDetector implements ErrorSpikeDetector {
     }
 
     @Override
-    public void releaseCooldown(String errorType, String cooldownToken) {
+    public void releaseCooldown(ErrorType errorType, String cooldownToken) {
         cooldownCache.asMap().remove(errorType, cooldownToken);
     }
 
-    private SnapShot takeSnapShot(String errorType, Instant occurredAt) {
+    private SnapShot takeSnapShot(ErrorType errorType, Instant occurredAt) {
         try {
             LocalDateTime from = ErrorMonitorTime.toLocal(occurredAt.minusSeconds(properties.getWindowSeconds()));
-            return SnapShot.of(errorEventRepository.countByErrorTypeAndOccurredAtGreaterThanEqual(errorType, from));
+            return SnapShot.of(errorEventRepository.countByErrorTypeAndOccurredAtGreaterThanEqual(errorType.value(), from));
         } catch (Exception e) {
             // DB까지 죽은 상황 - 이번 주기 동안은 관측 카운터만으로 판단하고, 주기가 끝날 때까지 재조회하지 않는다.
             log.error("[ErrorMonitor] DB fallback 집계 실패. errorType={}", errorType, e);

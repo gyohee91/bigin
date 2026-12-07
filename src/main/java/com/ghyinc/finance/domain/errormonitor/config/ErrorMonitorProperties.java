@@ -98,11 +98,11 @@ public class ErrorMonitorProperties {
         private int maxBatchesPerRun = 1_000;
     }
 
-    public long thresholdOf(String errorType) {
-        Long exact = thresholds.get(errorType);
+    public long thresholdOf(ErrorType errorType) {
+        Long exact = thresholds.get(errorType.value());
         if (exact != null) {
             return exact;
         }
-        return thresholds.getOrDefault(ErrorType.of(errorType).category(), defaultThreshold);
+        return thresholds.getOrDefault(errorType.category(), defaultThreshold);
     }
 }

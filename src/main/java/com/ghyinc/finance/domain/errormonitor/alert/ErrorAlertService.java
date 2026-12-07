@@ -75,7 +75,7 @@ public class ErrorAlertService {
             String reason = (failReason == null) ? null : failReason.substring(0, Math.min(failReason.length(), 500));
             List<ErrorAlertHistory> histories = members.stream()
                     .map(member -> ErrorAlertHistory.builder()
-                            .errorType(member.errorType())
+                            .errorType(member.errorType().value())
                             .windowCount(member.detection().estimatedCount())
                             .threshold(member.detection().threshold())
                             .detectedBy(member.detection().detectedBy())
