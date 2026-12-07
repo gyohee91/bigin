@@ -2,6 +2,7 @@ package com.ghyinc.finance.domain.errormonitor.config;
 
 import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.retry.annotation.EnableRetry;
 
@@ -20,6 +21,7 @@ public class ErrorMonitorConfig {
     /**
      * errormonitor 전용 시계. 현재 시각과 LocalDateTime 변환이 모두 같은 존(ErrorMonitorTime.ZONE)을 쓴다.
      */
+    @Bean
     public Clock errorMonitorClock() {
         return Clock.system(ErrorMonitorTime.ZONE);
     }

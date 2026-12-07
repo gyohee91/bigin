@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.repository.ErrorEventRepository;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
+import com.ghyinc.finance.domain.errormonitor.support.ErrorMonitorTime;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,7 +16,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -128,7 +128,7 @@ class DbFallbackDetectorTest {
         ArgumentCaptor<LocalDateTime> from = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(errorEventRepository).countByErrorTypeAndOccurredAtGreaterThanEqual(eq(ERROR_TYPE), from.capture());
         assertThat(from.getValue())
-                .isEqualTo(LocalDateTime.ofInstant(NOW.minusSeconds(60), ZoneId.systemDefault()));
+                .isEqualTo(ErrorMonitorTime.toLocal(NOW.minusSeconds(60)));
     }
 
     @Test
