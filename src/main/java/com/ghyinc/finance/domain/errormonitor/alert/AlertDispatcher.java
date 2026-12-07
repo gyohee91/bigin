@@ -1,16 +1,13 @@
 package com.ghyinc.finance.domain.errormonitor.alert;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
-import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.*;
 
 /**
@@ -29,32 +26,28 @@ import java.util.concurrent.*;
 @Slf4j
 @Component
 public class AlertDispatcher {
+    private final AlertGrouper grouper;
     private final AlertSubmitter alertSubmitter;
     private final ErrorMonitorMetrics metrics;
     private final ErrorMonitorProperties properties;
     private final ScheduledExecutorService scheduler;
-    private final Map<String, Group> groups = new ConcurrentHashMap<>();
-
-    private static final class Group {
-        boolean open;
-        final List<SingleAlert> pending = new ArrayList<>();
-        // 상한 초과분은 알림 목록에는 넣지 않지만, 발송 실패 시 쿨다운을 풀어야 하므로 감지 결과는 들고 있는다.
-        final List<DetectionResult> omitted = new ArrayList<>();
-    }
 
     @Autowired
     public AlertDispatcher(
+            AlertGrouper grouper,
             AlertSubmitter alertSubmitter,
             ErrorMonitorMetrics metrics,
             ErrorMonitorProperties properties) {
-        this(alertSubmitter, metrics, properties, newScheduler());
+        this(grouper, alertSubmitter, metrics, properties, newScheduler());
     }
 
     AlertDispatcher(
+            AlertGrouper grouper,
             AlertSubmitter alertSubmitter,
             ErrorMonitorMetrics metrics,
             ErrorMonitorProperties properties,
             ScheduledExecutorService scheduler) {
+        this.grouper = grouper;
         this.alertSubmitter = alertSubmitter;
         this.metrics = metrics;
         this.properties = properties;
@@ -71,12 +64,7 @@ public class AlertDispatcher {
 
     @PreDestroy
     void shutdown() {
-        long pending = groups.values().stream()
-                .mapToLong(group -> {
-                    synchronized (group) {
-                        return group.pending.size() + group.omitted.size();
-                    }
-                }).sum();
+        long pending = grouper.pendingCount();
         if (pending > 0) {
             log.warn("[ErrorMonitor] 종료 시점에 묶음 대기 중이던 알림 {}건이 발송되지 못했습니다.", pending);
         }
@@ -91,27 +79,17 @@ public class AlertDispatcher {
         }
 
         String category = message.category();
-        Group group = groups.computeIfAbsent(category, k -> new Group());
-
-        synchronized (group) {
-            if (group.open) {
-                if (group.pending.size() < Math.max(1, properties.getAlert().getGroupMaxMembers())) {
-                    group.pending.add(message);
-                } else {
-                    group.omitted.add(message.detection());
-                }
-                metrics.grouped(category);
-                return;
-            }
-            // 윈도우가 닫혀 있다 = 이 카테고리의 첫 알림: 즉시 발송하고 윈도우를 연다
-            group.open = this.scheduleFlush(category, group);
+        Optional<SingleAlert> sendNow = grouper.offer(message, () -> this.scheduleFlush(category));
+        if (sendNow.isPresent()) {
+            alertSubmitter.submit(message);
+        } else {
+            metrics.grouped(category);
         }
-        alertSubmitter.submit(message);
     }
 
-    private boolean scheduleFlush(String category, Group group) {
+    private boolean scheduleFlush(String category) {
         try {
-            scheduler.schedule(() -> this.flush(category, group),
+            scheduler.schedule(() -> this.flush(category),
                     properties.getAlert().getGroupWindowSeconds(), TimeUnit.SECONDS);
             return true;
         } catch (RejectedExecutionException e) {
@@ -120,31 +98,8 @@ public class AlertDispatcher {
         }
     }
 
-    private void flush(String category, Group group) {
-        AlertMessage toSend = null;
-        try {
-            synchronized (group) {
-                if (group.pending.isEmpty()) {
-                    group.open = false;     // 윈도우 동안 아무 것도 안 쌓였다 - 다음 FIRED는 다시 즉시 발송
-                    return;
-                }
-                List<SingleAlert> batch = List.copyOf(group.pending);
-                List<DetectionResult> omitted = List.copyOf(group.omitted);
-                group.pending.clear();
-                group.omitted.clear();
-                toSend = (batch.size() == 1 && omitted.isEmpty()) ? batch.get(0) : AlertMessage.group(batch, omitted);
-                // 요약을 보냈으므로 윈도우를 한번 더 유지한다 (카테고리당 윈도우마다 1건 상한)
-                group.open = this.scheduleFlush(category, group);
-            }
-        } catch (Exception | Error t) {
-            synchronized (group) {
-                log.error("[ErrorMonitor] 알림 묶음 flush 실패. category={}", category, t);
-                group.open = false;
-            }
-            if (t instanceof Error error)   throw error;
-        }
-        if (toSend != null) {
-            alertSubmitter.submit(toSend);
-        }
+    private void flush(String category) {
+        grouper.drain(category, () -> this.scheduleFlush(category))
+                .ifPresent(alertSubmitter::submit);
     }
 }

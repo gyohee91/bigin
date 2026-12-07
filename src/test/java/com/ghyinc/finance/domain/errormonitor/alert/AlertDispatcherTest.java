@@ -41,7 +41,7 @@ class AlertDispatcherTest {
 
     @BeforeEach
     void setUp() {
-        dispatcher = new AlertDispatcher(alertSubmitter, metrics, properties, scheduler);
+        dispatcher = new AlertDispatcher(new AlertGrouper(properties), alertSubmitter, metrics, properties, scheduler);
     }
 
     private static SingleAlert msg(String errorType) {

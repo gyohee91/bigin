@@ -9,6 +9,13 @@ import org.springframework.stereotype.Component;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 
+/**
+ * 알림 1건을 alertExecutor로 넘기고, 발송하지 못했을 때의 보상을 맡는다.
+ *
+ * <p>제출이 거절되거나 발송 중 예외가 새어나오면(= @Recover가 처리하지 못한 경우) 알림에 포함된
+ * 모든 errorType의 쿨다운을 해제해 다음 이벤트가 다시 알림을 일으킬 수 있게 하고, 실패로 집계한다.
+ * 호출한 쪽으로는 Exception을 던지지 않는다. Error는 보상을 마친 뒤 다시 던진다.</p>
+ */
 @Slf4j
 @Component
 public class AlertSubmitter {
