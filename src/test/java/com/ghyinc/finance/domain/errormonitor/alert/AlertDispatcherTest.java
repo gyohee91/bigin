@@ -2,7 +2,6 @@ package com.ghyinc.finance.domain.errormonitor.alert;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
-import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionService;
 import com.ghyinc.finance.domain.errormonitor.enums.DetectedBy;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult.Decision;
@@ -17,7 +16,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -32,21 +30,18 @@ class AlertDispatcherTest {
     static final Instant T0 = Instant.parse("2026-12-01T00:00:00Z");
 
     @Mock
-    ErrorAlertService alertService;
-    @Mock
-    ErrorSpikeDetectionService detectionService;
+    AlertSubmitter alertSubmitter;
     @Mock
     ErrorMonitorMetrics metrics;
     @Mock
     ScheduledExecutorService scheduler;
 
     ErrorMonitorProperties properties = new ErrorMonitorProperties();
-    Executor directExecutor = Runnable::run;
     AlertDispatcher dispatcher;
 
     @BeforeEach
     void setUp() {
-        dispatcher = new AlertDispatcher(alertService, detectionService, metrics, properties, directExecutor, scheduler);
+        dispatcher = new AlertDispatcher(alertSubmitter, metrics, properties, scheduler);
     }
 
     private static SingleAlert msg(String errorType) {
@@ -64,7 +59,7 @@ class AlertDispatcherTest {
 
     private List<AlertMessage> sent(int times) {
         ArgumentCaptor<AlertMessage> captor = ArgumentCaptor.forClass(AlertMessage.class);
-        verify(alertService, times(times)).send(captor.capture());
+        verify(alertSubmitter, times(times)).submit(captor.capture());
         return captor.getAllValues();
     }
 
@@ -175,30 +170,6 @@ class AlertDispatcherTest {
     }
 
     @Test
-    @DisplayName("상한 초과분도 요약 발송이 실패하면 쿨다운을 해제한다 (알림에는 안 나가도 쿨다운은 잡혀 있다)")
-    void groupSendThrows_releasesOmittedMembersToo() {
-        properties.getAlert().setGroupMaxMembers(2);
-        SingleAlert a = msg("CB_OPEN:A");
-        SingleAlert b = msg("CB_OPEN:B");
-        SingleAlert c = msg("CB_OPEN:C");
-        SingleAlert d = msg("CB_OPEN:D");
-        SingleAlert e = msg("CB_OPEN:E");
-        doNothing().doThrow(new IllegalStateException("unexpected")).when(alertService).send(any());
-
-        for (SingleAlert m : List.of(a, b, c, d, e)) {
-            dispatcher.dispatch(m);
-        }
-        scheduledFlush(0).run();
-
-        verify(detectionService).releaseCooldown(b.detection());
-        verify(detectionService).releaseCooldown(c.detection());
-        verify(detectionService).releaseCooldown(d.detection());     // 상한 초과
-        verify(detectionService).releaseCooldown(e.detection());     // 상한 초과
-        verify(detectionService, never()).releaseCooldown(a.detection());
-        verify(metrics, times(1)).alertFailed("CB_OPEN");
-    }
-
-    @Test
     @DisplayName("상한 초과분만 남아도(멤버 1건 + 초과) 요약으로 보내고, omittedCount 와 감지 결과가 일치한다")
     void overflow_keepsDetections() {
         properties.getAlert().setGroupMaxMembers(1);
@@ -225,53 +196,6 @@ class AlertDispatcherTest {
 
         sent(2);
         verify(metrics, never()).grouped(any());
-    }
-
-    @Test
-    @DisplayName("개별 발송 중 예외가 새어 나오면 전파하지 않고 쿨다운을 해제한다")
-    void sendThrows_releasesCooldown() {
-        SingleAlert a = msg("CB_OPEN:A");
-        doThrow(new IllegalStateException("unexpected")).when(alertService).send(any());
-
-        assertThatCode(() -> dispatcher.dispatch(a)).doesNotThrowAnyException();
-
-        verify(detectionService).releaseCooldown(a.detection());
-        verify(metrics).alertFailed("CB_OPEN");
-    }
-
-    @Test
-    @DisplayName("요약 발송이 실패하면 포함된 모든 errorType 의 쿨다운을 해제하고 failed 는 1건만 센다")
-    void groupSendThrows_releasesAllMembers() {
-        SingleAlert a = msg("CB_OPEN:A");
-        SingleAlert b = msg("CB_OPEN:B");
-        SingleAlert c = msg("CB_OPEN:C");
-        doNothing().doThrow(new IllegalStateException("unexpected")).when(alertService).send(any());
-
-        dispatcher.dispatch(a);
-        dispatcher.dispatch(b);
-        dispatcher.dispatch(c);
-        scheduledFlush(0).run();
-
-        verify(detectionService).releaseCooldown(b.detection());
-        verify(detectionService).releaseCooldown(c.detection());
-        verify(detectionService, never()).releaseCooldown(a.detection());
-        verify(metrics, times(1)).alertFailed("CB_OPEN");
-    }
-
-    @Test
-    @DisplayName("alertExecutor 가 거절하면 쿨다운을 해제하고 failed 로 집계한다")
-    void executorRejected_releasesCooldown() {
-        Executor rejecting = r -> {
-            throw new RejectedExecutionException("full");
-        };
-        dispatcher = new AlertDispatcher(alertService, detectionService, metrics, properties, rejecting, scheduler);
-        SingleAlert a = msg("DLQ:topic");
-
-        assertThatCode(() -> dispatcher.dispatch(a)).doesNotThrowAnyException();
-
-        verify(detectionService).releaseCooldown(a.detection());
-        verify(metrics).alertFailed("DLQ");
-        verifyNoInteractions(alertService);
     }
 
     @Test
@@ -307,17 +231,5 @@ class AlertDispatcherTest {
 
         assertThat(sent(2)).extracting(m -> m.errorType().value())
                 .containsExactly("CB_OPEN:A", "CB_OPEN:C");           // B 는 Error 로 발송 전에 중단
-    }
-
-    @Test
-    @DisplayName("발송 중 Error 는 쿨다운을 해제한 뒤 다시 던진다")
-    void sendError_releasesCooldownAndRethrows() {
-        SingleAlert a = msg("CB_OPEN:A");
-        doThrow(new AssertionError("fatal")).when(alertService).send(any());
-
-        assertThatThrownBy(() -> dispatcher.dispatch(a)).isInstanceOf(AssertionError.class);
-
-        verify(detectionService).releaseCooldown(a.detection());
-        verify(metrics).alertFailed("CB_OPEN");
     }
 }

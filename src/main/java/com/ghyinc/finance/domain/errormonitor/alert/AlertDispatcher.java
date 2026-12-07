@@ -2,13 +2,10 @@ package com.ghyinc.finance.domain.errormonitor.alert;
 
 import com.ghyinc.finance.domain.errormonitor.config.ErrorMonitorProperties;
 import com.ghyinc.finance.domain.errormonitor.detector.DetectionResult;
-import com.ghyinc.finance.domain.errormonitor.detector.ErrorSpikeDetectionService;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import jakarta.annotation.PreDestroy;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -31,13 +28,10 @@ import java.util.concurrent.*;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class AlertDispatcher {
-    private final ErrorAlertService alertService;
-    private final ErrorSpikeDetectionService detectionService;
+    private final AlertSubmitter alertSubmitter;
     private final ErrorMonitorMetrics metrics;
     private final ErrorMonitorProperties properties;
-    private final Executor alertExecutor;
     private final ScheduledExecutorService scheduler;
     private final Map<String, Group> groups = new ConcurrentHashMap<>();
 
@@ -50,12 +44,21 @@ public class AlertDispatcher {
 
     @Autowired
     public AlertDispatcher(
-            ErrorAlertService alertService,
-            ErrorSpikeDetectionService detectionService,
+            AlertSubmitter alertSubmitter,
+            ErrorMonitorMetrics metrics,
+            ErrorMonitorProperties properties) {
+        this(alertSubmitter, metrics, properties, newScheduler());
+    }
+
+    AlertDispatcher(
+            AlertSubmitter alertSubmitter,
             ErrorMonitorMetrics metrics,
             ErrorMonitorProperties properties,
-            @Qualifier("alertExecutor") Executor alertExecutor) {
-        this(alertService, detectionService, metrics, properties, alertExecutor, newScheduler());
+            ScheduledExecutorService scheduler) {
+        this.alertSubmitter = alertSubmitter;
+        this.metrics = metrics;
+        this.properties = properties;
+        this.scheduler = scheduler;
     }
 
     private static ScheduledExecutorService newScheduler() {
@@ -83,7 +86,7 @@ public class AlertDispatcher {
     public void dispatch(SingleAlert message) {
         int windowSeconds = properties.getAlert().getGroupWindowSeconds();
         if (windowSeconds <= 0) {
-            this.submit(message);
+            alertSubmitter.submit(message);
             return;
         }
 
@@ -103,7 +106,7 @@ public class AlertDispatcher {
             // 윈도우가 닫혀 있다 = 이 카테고리의 첫 알림: 즉시 발송하고 윈도우를 연다
             group.open = this.scheduleFlush(category, group);
         }
-        this.submit(message);
+        alertSubmitter.submit(message);
     }
 
     private boolean scheduleFlush(String category, Group group) {
@@ -141,33 +144,7 @@ public class AlertDispatcher {
             if (t instanceof Error error)   throw error;
         }
         if (toSend != null) {
-            this.submit(toSend);
+            alertSubmitter.submit(toSend);
         }
-    }
-
-    private void submit(AlertMessage message) {
-        try {
-            alertExecutor.execute(() -> {
-                try {
-                    alertService.send(message);     // @Retryable/@Recover는 프록시를 통해 이 스레드 안에서 동작
-                } catch (Exception | Error t) {
-                    // @Recover가 처리하지 못한 예외 - 쿨다운을 풀어 다음 이벤트가 재시도할 수 있게 한다.
-                    log.error("[ErrorMonitor] 알림 발송 중 예외. errorType={}", message.errorType(), t);
-                    this.onAlertFailed(message);
-                    if (t instanceof Error error) {
-                        throw error;
-                    }
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            // alertExecutor 포화(Dooray 장애 등) - 발송 못 했으므로 cooldown 해제
-            log.error("[ErrorMonitor] 알림 제출 실패(alertExecutor 포화). errorType={}", message.errorType(), e);
-            this.onAlertFailed(message);
-        }
-    }
-
-    private void onAlertFailed(AlertMessage message) {
-        message.releasableDetections().forEach(detectionService::releaseCooldown);
-        metrics.alertFailed(message.category());
     }
 }
