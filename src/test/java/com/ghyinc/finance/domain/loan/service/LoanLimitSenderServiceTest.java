@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.audit.service.AuditLogWriter;
 import com.ghyinc.finance.domain.loan.adaptor.dto.LoanLimitAdaptorRequest;
 import com.ghyinc.finance.domain.loan.adaptor.dto.LoanLimitAdaptorResponse;
 import com.ghyinc.finance.domain.loan.adaptor.impl.LoanLimitAdaptor;
+import com.ghyinc.finance.domain.loan.dto.PreparedFanout;
 import com.ghyinc.finance.domain.loan.dto.ProductCache;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.enums.InquiryStatus;
@@ -19,6 +20,7 @@ import com.ghyinc.finance.global.exception.ExternalApiFailException;
 import com.ghyinc.finance.global.metrics.PartnerSlaMetrics;
 import com.ghyinc.finance.global.outbox.service.OutboxEventWriter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,10 +35,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
@@ -55,6 +58,9 @@ class LoanLimitSenderServiceTest {
 
     @Mock
     private ProductService productService;
+
+    @Mock
+    private LoanLimitInquiryPersistenceService persistenceService;
 
     @Mock
     private LoReqtNoGenerator generator;
@@ -285,5 +291,33 @@ class LoanLimitSenderServiceTest {
         assertThat(inquiry.getProductResults().get(0).getLoReqtNo()).isEqualTo("LR_AAA");
         assertThat(inquiry.getProductResults().get(1).getLoReqtNo()).isEqualTo("LR_BBB");
         assertThat(inquiry.getTotalProductCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("inquiry - partnerApiExecutor 제출 거절 시 거절 카운터가 증가하고 THREAD_POOL_EXHAUSTED 실패로 집계")
+    void inquiry_whenExecutorRejects_incrementsCounterAndReportsFailure() {
+        PartnerCode code = PartnerCode.LINE_BANK;
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        Executor rejecting = task -> {
+            throw new RejectedExecutionException("queue full");
+        };
+        LoanLimitSenderService sender = new LoanLimitSenderService(
+                adaptorFactory, persistenceService, rejecting,
+                Map.of(code, Duration.ofSeconds(1)), registry
+        );
+        given(adaptorFactory.getAdaptor(code)).willReturn(mock(LoanLimitAdaptor.class));
+        given(persistenceService.preSave(eq(1L), anyList(), any()))
+                .willReturn(new PreparedFanout(1L, Map.of(code, List.of())));
+
+        sender.inquiry(1L, List.of(code), LoanLimitAdaptorRequest.builder().build());
+
+        assertThat(registry.counter("partner.api.executor.rejected", "partner", code.name()).count())
+                .isEqualTo(1.0);
+        ArgumentCaptor<List<LoanLimitAdaptorResponse>> captor = ArgumentCaptor.forClass(List.class);
+        then(persistenceService).should().applyResults(eq(1L), captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(r -> {
+            assertThat(r.success()).isFalse();
+            assertThat(r.failReason()).isEqualTo("THREAD_POOL_EXHAUSTED");
+        });
     }
 }

@@ -20,13 +20,15 @@ public class LoReqtNoGenerator {
     private final StringRedisTemplate redisTemplate;
 
     private static final String KEY_PREFIX = "SEQ";
+    private static final int SEQ_WIDTH = 7;
+    private static final long MAX_SEQ = 9_999_999L;
 
     // INCR + 첫 채번 시 TTL 설정을 원자적으로 수행
     private static final RedisScript<Long> INCR_WITH_EXPIRE_SCRIPT = RedisScript.of(
                     """
-                    local val = redis.call('INCR', KEYS[1])
-                    if val == 1 then
-                      redis.call('EXPIRE', KEYS[1], ARGV[1])
+                    local val = redis.call('INCRBY', KEYS[1], ARGV[1])
+                    if val == tonumber(ARGV[1]) then
+                      redis.call('EXPIRE', KEYS[1], ARGV[2])
                     end
                     return val
                     """,
@@ -46,12 +48,12 @@ public class LoReqtNoGenerator {
                 String.valueOf(ttlSeconds)
         );
 
-        if (seq > 99_999L) {
+        if (seq > MAX_SEQ) {
             log.error("[채번 한도 초과] prefix={}, date={}, seq={}", prefix, date, seq);
             throw new IllegalStateException(prefix + " 일일 채번 한도 초과. date=" + date + ", seq=" + seq);
         }
 
-        return String.format("%s%s%05d", prefix, date, seq);
+        return String.format("%s%s%0" + SEQ_WIDTH + "d", prefix, date, seq);
     }
 
     /**

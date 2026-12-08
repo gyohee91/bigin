@@ -151,7 +151,7 @@ public class LoanLimitSenderService {
                             // 여기서 안 잡으면 예외가 map() 밖으로 튀어나가 전체 요청이 FAILED 처리된다.
                             log.error("[{}] partnerApiExecutor 큐 초과 (제출 시점)", partnerCode, e);
                             // 파트너별로 큐 초과가 얼마나 자주 나는지, 임계값(maxPoolSize + queueCapacity)이 실제로 얼마나 자주 근접/초과하는지 대시보드로 확인
-                            meterRegistry.counter("partner.api.executor.rejected", "partner", partnerCode.name());
+                            meterRegistry.counter("partner.api.executor.rejected", "partner", partnerCode.name()).increment();
                             return CompletableFuture.completedFuture(
                                     LoanLimitAdaptorResponse.fail(partnerCode, "THREAD_POOL_EXHAUSTED", 0L)
                             );

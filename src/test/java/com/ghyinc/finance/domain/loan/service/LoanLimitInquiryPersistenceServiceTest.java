@@ -42,8 +42,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -772,5 +771,20 @@ class LoanLimitInquiryPersistenceServiceTest {
 
         assertThat(inquiry.getStatus()).isEqualTo(InquiryStatus.IN_PROGRESS);
         assertThat(inquiry.getDedupKey()).isEqualTo(DEDUP_KEY);
+    }
+    
+    @Test
+    @DisplayName("applyResults - 상품 결과가 없는 금융사 응답이 있어도 NPE 없이 처리")
+    void applyResults_partnerWithoutProductResults_doesNotThrow() {
+        LoanLimitInquiry inquiry = this.buildInquiry();
+        inquiry.addResult(LoanLimitResult.builder()
+                        .loanLimitInquiry(inquiry)
+                        .partnerCode(PartnerCode.LINE_BANK)
+                .build());
+        given(loanLimitInquiryRepository.findById(1L)).willReturn(Optional.of(inquiry));
+
+        assertThatCode(() -> persistenceService.applyResults(1L,
+                List.of(LoanLimitAdaptorResponse.fail(PartnerCode.LINE_BANK, "ERR", 10L))))
+                .doesNotThrowAnyException();
     }
 }

@@ -153,7 +153,7 @@ public class LoanLimitInquiryPersistenceService {
 
             if (adaptorResponse.success()) {
                 result.success(adaptorResponse.resTimeMs());
-                productResultMap.get(adaptorResponse.partnerCode())
+                productResultMap.getOrDefault(adaptorResponse.partnerCode(), List.of())
                         .forEach(LoanLimitProductResult::sendSuccess);
             } else {
                 result.fail(
@@ -161,7 +161,7 @@ public class LoanLimitInquiryPersistenceService {
                         adaptorResponse.resTimeMs()
                 );
 
-                productResultMap.get(adaptorResponse.partnerCode())
+                productResultMap.getOrDefault(adaptorResponse.partnerCode(), List.of())
                         .forEach(LoanLimitProductResult::sendFail);
             }
 

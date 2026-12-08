@@ -1,11 +1,11 @@
 package com.ghyinc.finance.domain.loan.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ghyinc.finance.domain.loan.enums.JobType;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.Builder;
 
 import java.time.LocalDateTime;
@@ -18,6 +18,7 @@ public record LoanLimitRequest(
         String name,
 
         @Schema(description = "고객ID", example = "1")
+        @NotNull(message = "고객ID는 필수입니다")
         Long userId,
 
         @Schema(description = "주민번호", example = "9102131012345")
@@ -28,13 +29,13 @@ public record LoanLimitRequest(
         String ci,
 
         @Schema(description = "직업 구분", example = "EMPLOYEE")
-        @NotBlank(message = "직업 구분은 필수입니다")
+        @NotNull(message = "직업 구분은 필수입니다")
         JobType jobType,
 
         @Schema(description = "직장명", example = "오케이저축은행")
         String jobName,
 
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyyMM", timezone = "Asia/Seoul")
+        @Pattern(regexp = "^\\d{4}(0[1-9]|1[0-2])$", message = "입사년월은 yyyyMM 형식이어야 합니다")
         @Schema(description = "입사년월(개업년월)", example = "202604")
         String joinDate,
 
