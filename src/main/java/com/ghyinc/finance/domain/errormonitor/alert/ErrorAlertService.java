@@ -18,8 +18,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 반드시 ErrorEventProcessor(다른 Bean)에서 프록시를 통해 호출해야 @Retryable이 적용되며,
- * alertExecutor 스레드 안에서 호출된다
+ * AlertSubmitter가 alertExecutor 스레드에서 다른 Bean으로서 호출해야 @Retryable 프록시가 적용된다
  * (LoanLimitCounterService의 self-invocation 주의사항과 동일).
  *
  * <p>cooldown은 감지 시점에 이미 잡혀있다. 발송이 최종 실패였는데, cooldown을 그대로 두면

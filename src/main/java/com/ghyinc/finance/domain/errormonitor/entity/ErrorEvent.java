@@ -36,6 +36,7 @@ public class ErrorEvent extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(length = ERROR_TYPE_LENGTH)
     private String errorType;
 
     @Enumerated(EnumType.STRING)
@@ -43,8 +44,10 @@ public class ErrorEvent extends BaseTimeEntity {
 
     private Integer httpStatus;
 
+    @Column(length = PATH_LENGTH)
     private String path;
 
+    @Column(length = MESSAGE_LENGTH)
     private String message;
 
     private String requestId;

@@ -23,7 +23,7 @@ public class ErrorEventWriter {
     private ScheduledExecutorService scheduler;
     private volatile long lastFailureLoggedAt;
 
-    /** 한 번의 틱에서 연속으로 처리할 최대 배치 수. 큐가 계속 차있어도 스레드가 한 틱에 메이지 않게 한다 */
+    /** 한 번의 틱에서 연속으로 처리할 최대 배치 수. 큐가 계속 차있어도 스레드가 한 틱에 매이지 않게 한다 */
     private static final int MAX_BATCHES_PER_TICK = 10;
     private static final int FAILURE_LOG_INTERVAL_MS = 10_000;
 

@@ -81,6 +81,8 @@ public class ErrorEventRecorder {
                 try {
                     processor.process(command);
                 } catch (Throwable t) {
+                    // 의도적으로 Throwable: 풀 스레드에서 새어 나간 Error가 로그 없이 사라지지 않게 한다.
+                    // 호출부로는 어떤 경우에도 던지지 않는다 (모니터링 때문에 본 처리가 실패하면 안 됨)
                     log.error("[ErrorMonitor] 처리 중 예외. errorType={}", command.errorType(), t);
                 }
             });

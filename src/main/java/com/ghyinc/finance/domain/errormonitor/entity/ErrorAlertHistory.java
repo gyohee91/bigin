@@ -10,6 +10,7 @@ import lombok.*;
  * 발송 성공/최종 실패만 기록한다. cooldown으로 억제된 건은 급증 매 건 INSERT가 되므로 메트릭으로만 남긴다.
  */
 @Entity
+@Table(indexes = @Index(columnList = "created_at"))
 @Getter
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

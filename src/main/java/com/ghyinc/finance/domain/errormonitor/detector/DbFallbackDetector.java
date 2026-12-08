@@ -44,15 +44,15 @@ public class DbFallbackDetector implements ErrorSpikeDetector {
     private final Cache<ErrorType, SnapShot> snapShotCache;
     private final Cache<ErrorType, String> cooldownCache;
 
+    /**
+     * DB 집계 시점 건수와, 그 이후 이 인스턴스가 감지 요청으로 관측한 건수(observed)
+     */
     private record SnapShot(long dbCount, AtomicLong observed) {
         static SnapShot of(long dbCount) {
             return new SnapShot(dbCount, new AtomicLong());
         }
     }
 
-    /**
-     * DB 집계 시점 건수와, 그 이후 이 인스턴스가 감지 요청으로 관측한 건수
-     */
     public DbFallbackDetector(
             ErrorEventRepository errorEventRepository,
             ErrorMonitorProperties properties
