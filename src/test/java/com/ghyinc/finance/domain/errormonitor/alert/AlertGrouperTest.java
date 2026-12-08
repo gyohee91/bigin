@@ -167,4 +167,36 @@ class AlertGrouperTest {
 
         assertThat(grouper.offer(msg("CB_OPEN:C"), arm)).isPresent();        // 윈도우가 닫혔다
     }
+
+    @Test
+    @DisplayName("drainAll 은 모든 카테고리의 버퍼를 꺼내고 윈도우를 닫는다")
+    void drainAll_collectsAllCategoriesAndCloses() {
+        grouper.offer(msg("CB_OPEN:A"), arm);
+        grouper.offer(msg("CB_OPEN:B"), arm);
+        grouper.offer(msg("CB_OPEN:C"), arm);
+        grouper.offer(msg("DLQ:topic"), arm);
+        grouper.offer(msg("DLQ:other"), arm);
+
+        List<AlertMessage> remaining = grouper.drainAll();
+
+        assertThat(remaining).hasSize(2);
+        assertThat(remaining).extracting(AlertMessage::category)
+                .containsExactlyInAnyOrder("CB_OPEN", "DLQ");
+        assertThat(grouper.pendingCount()).isZero();
+        assertThat(grouper.offer(msg("CB_OPEN:D"), arm)).isPresent();       // 윈도우가 닫혔다
+    }
+
+    @Test
+    @DisplayName("drainAll 은 타이머를 다시 걸지 않고, 쌓인 것이 없으면 비어 있다")
+    void drainAll_doesNotRearm_andEmptyWhenNothing() {
+        assertThat(grouper.drainAll()).isEmpty();
+
+        grouper.offer(msg("CB_OPEN:A"), arm);
+        grouper.offer(msg("CB_OPEN:B"), arm);
+        int armedBefore = armCalls.get();
+
+        grouper.drainAll();
+
+        assertThat(armCalls).hasValue(armedBefore);
+    }
 }

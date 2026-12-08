@@ -24,7 +24,8 @@ import java.util.function.BooleanSupplier;
  * false=예약 못 함)로 정해지므로, 상태 변경과 예약이 한 락 안에서 이루어지도록 이 클래스가 호출한다.
  * 쿨다운은 errorType 단위로 감지 쪽에서 따로 관리하므로 묶기는 "발송"만 합친다.</p>
  *
- * <p>상태는 인스턴스 별이다. 종료 시점에 버퍼에 남은 알림은 유실될 수 있다.</p>
+ * <p>상태는 인스턴스 별이다. 정상 종료 시에는 {@link #drainAll}로 남은 알림을 꺼내 보지만,
+ * 프로세스가 비정상 종료되면 버퍼에 남은 알림은 유실된다.</p>
  */
 @Slf4j
 @Component
@@ -83,11 +84,7 @@ public class AlertGrouper {
                 group.open = false;     // 윈도우 동안 아무 것도 안 쌓였다 - 다음 FIRED는 다시 즉시 발송
                 return Optional.empty();
             }
-            List<SingleAlert> batch = List.copyOf(group.pending);
-            List<DetectionResult> omitted = List.copyOf(group.omitted);
-            group.pending.clear();
-            group.omitted.clear();
-            AlertMessage toSend = (batch.size() == 1 && omitted.isEmpty()) ? batch.get(0) : AlertMessage.group(batch, omitted);
+            AlertMessage toSend = this.takeBatch(group);
 
             // 요약을 보냈으므로 윈도우를 한번 더 유지한다 (카테고리당 윈도우마다 1건 상한)
             boolean armed = false;
@@ -104,6 +101,17 @@ public class AlertGrouper {
     }
 
     /**
+     * 버퍼를 비우고 알림 1건으로 만든다. 1건뿐이면 개별, 아니면 요약. 호출자가 group 락을 잡고 있어야 한다.
+     */
+    private AlertMessage takeBatch(Group group) {
+        List<SingleAlert> batch = List.copyOf(group.pending);
+        List<DetectionResult> omitted = List.copyOf(group.omitted);
+        group.pending.clear();
+        group.omitted.clear();
+        return (batch.size() == 1 && omitted.isEmpty()) ? batch.get(0) : AlertMessage.group(batch, omitted);
+    }
+
+    /**
      * 아직 발송되지 않고 버퍼에 있는 알림 수 (목록에 담긴 것 + 상한 초과 분)
      */
     public long pendingCount() {
@@ -113,5 +121,22 @@ public class AlertGrouper {
                         return group.pending.size() + group.omitted.size();
                     }
                 }).sum();
+    }
+
+    /**
+     * 종료 시점에 모든 카테고리의 버퍼를 비운다. 윈도우는 모두 닫고, 타이머는 다시 걸지 않는다.
+     * 호출한 쪽이 반환된 알림을 발송해야 한다.
+     */
+    public List<AlertMessage> drainAll() {
+        List<AlertMessage> remaining = new ArrayList<>();
+        for (Group group : groups.values()) {
+            synchronized (group) {
+                group.open = false;
+                if (!group.pending.isEmpty()) {
+                    remaining.add(this.takeBatch(group));
+                }
+            }
+        }
+        return remaining;
     }
 }

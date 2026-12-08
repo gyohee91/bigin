@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.*;
 
@@ -64,11 +65,21 @@ public class AlertDispatcher {
 
     @PreDestroy
     void shutdown() {
-        long pending = grouper.pendingCount();
-        if (pending > 0) {
-            log.warn("[ErrorMonitor] 종료 시점에 묶음 대기 중이던 알림 {}건이 발송되지 못했습니다.", pending);
+        scheduler.shutdownNow();    // 예약된 flush는 아래에서 직접 비우므로 더 필요하지 않다
+
+        List<AlertMessage> remaining = grouper.drainAll();
+        if (remaining.isEmpty()) {
+            return;
         }
-        scheduler.shutdownNow();
+        log.info("[ErrorMonitor] 종료 전에 묶음 대기 중이던 알림 {}건을 발송합니다.", remaining.size());
+        for (AlertMessage message : remaining) {
+            try {
+                alertSubmitter.submit(message);
+            } catch (Exception e) {
+                // 종료 절차를 막지 않는다. 제출 실패 보상은 submitter가 처리한다
+                log.warn("[ErrorMonitor] 종료 전 알림 제출 실패. errorType={}", message.errorType(), e);
+            }
+        }
     }
 
     public void dispatch(SingleAlert message) {

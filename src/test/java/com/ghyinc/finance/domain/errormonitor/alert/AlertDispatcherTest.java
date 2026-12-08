@@ -232,4 +232,42 @@ class AlertDispatcherTest {
         assertThat(sent(2)).extracting(m -> m.errorType().value())
                 .containsExactly("CB_OPEN:A", "CB_OPEN:C");           // B 는 Error 로 발송 전에 중단
     }
+
+    @Test
+    @DisplayName("종료할 때 묶음 대기 중인 알림은 버리지 않고 제출한다")
+    void shutdown_submitsBufferedAlerts() {
+        dispatcher.dispatch(msg("CB_OPEN:A"));
+        dispatcher.dispatch(msg("CB_OPEN:B"));
+        dispatcher.dispatch(msg("CB_OPEN:C"));
+
+        dispatcher.shutdown();
+
+        verify(scheduler).shutdownNow();
+        GroupAlert summary = (GroupAlert) sent(2).get(1);
+        assertThat(summary.members()).extracting(m -> m.errorType().value())
+                .containsExactly("CB_OPEN:B", "CB_OPEN:C");
+    }
+
+    @Test
+    @DisplayName("종료할 때 대기 중인 알림이 없으면 아무것도 제출하지 않는다")
+    void shutdown_nothingBuffered() {
+        dispatcher.dispatch(msg("CB_OPEN:A"));        // 즉시 발송, 버퍼 없음
+
+        dispatcher.shutdown();
+
+        sent(1);
+    }
+
+    @Test
+    @DisplayName("종료 중 제출이 예외를 던져도 나머지를 계속 제출한다")
+    void shutdown_submitFailureDoesNotStopOthers() {
+        dispatcher.dispatch(msg("CB_OPEN:A"));
+        dispatcher.dispatch(msg("CB_OPEN:B"));
+        dispatcher.dispatch(msg("DLQ:topic"));
+        dispatcher.dispatch(msg("DLQ:other"));
+        doThrow(new IllegalStateException("boom")).doNothing()
+                .when(alertSubmitter).submit(any());
+
+        assertThatCode(() -> dispatcher.shutdown()).doesNotThrowAnyException();
+    }
 }
