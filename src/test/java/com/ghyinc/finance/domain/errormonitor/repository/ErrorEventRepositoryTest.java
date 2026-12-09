@@ -3,6 +3,7 @@ package com.ghyinc.finance.domain.errormonitor.repository;
 import com.ghyinc.finance.domain.errormonitor.dto.ErrorMinuteCount;
 import com.ghyinc.finance.domain.errormonitor.entity.ErrorEvent;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
+import com.ghyinc.finance.global.config.ClockConfig;
 import com.ghyinc.finance.global.config.JpaConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest(properties = "spring.sql.init.mode=never")
-@Import(JpaConfig.class)
+@Import({JpaConfig.class, ClockConfig.class})
 class ErrorEventRepositoryTest {
     static final LocalDateTime FROM = LocalDateTime.of(2026, 12, 1, 10, 0);
     static final LocalDateTime TO = LocalDateTime.of(2026, 12, 1, 11, 0);
