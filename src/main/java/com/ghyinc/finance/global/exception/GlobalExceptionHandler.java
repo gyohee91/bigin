@@ -1,7 +1,7 @@
 package com.ghyinc.finance.global.exception;
 
-import com.ghyinc.finance.domain.errormonitor.service.ErrorEventRecorder;
 import com.ghyinc.finance.global.common.ErrorResponse;
+import com.ghyinc.finance.global.monitor.ErrorReporter;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
-    private final ErrorEventRecorder errorEventRecorder;
+    private final ErrorReporter errorReporter;
 
     /**
      * 5xx 응답을 에러 모니터링에 기록한다.
@@ -35,7 +35,7 @@ public class GlobalExceptionHandler {
      */
     private void recordServerError(Throwable t, HttpStatus status, HttpServletRequest request) {
         try {
-            errorEventRecorder.recordServerError(t, status.value(), request.getRequestURI());
+            errorReporter.recordServerError(t, status.value(), request.getRequestURI());
         } catch (Exception e) {
             log.warn("[ErrorMonitor] 5xx 기록 실패: {}", e.toString());
         }

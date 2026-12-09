@@ -6,6 +6,7 @@ import com.ghyinc.finance.domain.errormonitor.dto.ErrorEventCommand;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
+import com.ghyinc.finance.global.monitor.ErrorReporter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -20,7 +21,7 @@ import java.util.concurrent.Executor;
  */
 @Slf4j
 @Component
-public class ErrorEventRecorder {
+public class ErrorEventRecorder implements ErrorReporter {
     private final Executor errorEventExecutor;
     private final ErrorEventProcessor processor;
     private final ErrorMonitorProperties properties;
@@ -44,10 +45,12 @@ public class ErrorEventRecorder {
         this.clock = clock;
     }
 
+    @Override
     public void recordServerError(Throwable e, int httpStatus, String path) {
         this.record(this.command(ErrorType.serverError(e), ErrorSource.HTTP, httpStatus, path, e.getMessage()));
     }
 
+    @Override
     public void recordCircuitOpen(String circuitBreakerName) {
         if (EXCLUDED_CIRCUIT_BREAKERS.contains(circuitBreakerName))
             return;
@@ -55,19 +58,23 @@ public class ErrorEventRecorder {
                 null, null, "CircuitBreaker OPEN: " + circuitBreakerName));
     }
 
+    @Override
     public void recordRetryExhausted(String retryName, Throwable last) {
         this.record(this.command(ErrorType.retryExhausted(retryName), ErrorSource.RETRY,
                 null, null, last == null ? null : last.getMessage()));
     }
 
+    @Override
     public void recordDlq(String dlqTopic, String exceptionClass, String exceptionMessage) {
         this.record(this.command(ErrorType.dlq(dlqTopic), ErrorSource.DLQ,
                 null, null, exceptionClass + ": " + exceptionMessage));
     }
 
+    @Override
     public void recordClient(String errorCode, String message, String path) {
         this.record(this.command(ErrorType.client(errorCode), ErrorSource.CLIENT, null, path, message));
     }
+
 
     private ErrorEventCommand command(ErrorType errorType, ErrorSource source, Integer httpStatus, String path, String message) {
         return ErrorEventCommand.of(clock, errorType, source, httpStatus, path, message);

@@ -1,6 +1,6 @@
 package com.ghyinc.finance.global.config;
 
-import com.ghyinc.finance.domain.errormonitor.service.ErrorEventRecorder;
+import com.ghyinc.finance.global.monitor.ErrorReporter;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryRegistry;
 import jakarta.annotation.PostConstruct;
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RetryEventListener {
     private final RetryRegistry retryRegistry;
-    private final ErrorEventRecorder errorEventRecorder;
+    private final ErrorReporter errorReporter;
 
     @PostConstruct
     public void registerListeners() {
@@ -36,7 +36,7 @@ public class RetryEventListener {
                 .onError(event -> {
                     log.warn("[Retry][{}] 재시도 소진 - 최종 실패. 예외: {}",
                         retry.getName(), event.getLastThrowable().getMessage());
-                    errorEventRecorder.recordRetryExhausted(retry.getName(), event.getLastThrowable());
+                    errorReporter.recordRetryExhausted(retry.getName(), event.getLastThrowable());
                 })
                 .onSuccess(event -> log.debug("[Retry][{}] 성공 - 총 시도 횟수: {}",
                         retry.getName(), event.getNumberOfRetryAttempts()));

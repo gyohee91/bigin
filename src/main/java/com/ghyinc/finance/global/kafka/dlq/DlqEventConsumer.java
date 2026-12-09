@@ -1,9 +1,9 @@
 package com.ghyinc.finance.global.kafka.dlq;
 
-import com.ghyinc.finance.domain.errormonitor.service.ErrorEventRecorder;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqEvent;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqStatus;
 import com.ghyinc.finance.global.kafka.dlq.repository.DlqEventRepository;
+import com.ghyinc.finance.global.monitor.ErrorReporter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -23,7 +23,7 @@ import java.time.LocalDateTime;
 public class DlqEventConsumer {
     private final DlqEventRepository dlqEventRepository;
     private final PoisonPillClassifier classifier;
-    private final ErrorEventRecorder errorEventRecorder;
+    private final ErrorReporter errorReporter;
 
     @KafkaListener(
             topics = {"loan-limit-completed.DLT", "notification.send.DLT"},
@@ -42,7 +42,7 @@ public class DlqEventConsumer {
 
         log.error("[DLQ] 실패 메시지 수신. topic={}, offset={}, cause={}",
                 record.topic(), record.offset(), exceptionMessage);
-        errorEventRecorder.recordDlq(record.topic(), exceptionClass, exceptionMessage);
+        errorReporter.recordDlq(record.topic(), exceptionClass, exceptionMessage);
 
         boolean isPoisonPill = classifier.isPoisonPillByClassName(exceptionClass);
 

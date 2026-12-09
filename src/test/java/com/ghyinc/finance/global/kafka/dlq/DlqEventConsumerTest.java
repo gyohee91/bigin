@@ -1,9 +1,9 @@
 package com.ghyinc.finance.global.kafka.dlq;
 
-import com.ghyinc.finance.domain.errormonitor.service.ErrorEventRecorder;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqEvent;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqStatus;
 import com.ghyinc.finance.global.kafka.dlq.repository.DlqEventRepository;
+import com.ghyinc.finance.global.monitor.ErrorReporter;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,7 +35,7 @@ class DlqEventConsumerTest {
     private DlqEventRepository dlqEventRepository;
 
     @Mock
-    private ErrorEventRecorder recorder;
+    private ErrorReporter reporter;
 
     private ConsumerRecord<String, String> buildRecord(String topic) {
         return new ConsumerRecord<>(topic, 0, 100L, "key", "payload");
@@ -123,7 +123,7 @@ class DlqEventConsumerTest {
     void recordsAndSaves() {
         dlqEventConsumer.consume("payload", record(), "java.lang.IllegalStateException", "org.spring.Wrapper", "boom");
 
-        verify(recorder).recordDlq(TOPIC, "java.lang.IllegalStateException", "boom");
+        verify(reporter).recordDlq(TOPIC, "java.lang.IllegalStateException", "boom");
         verify(dlqEventRepository).save(any(DlqEvent.class));
     }
 
@@ -132,7 +132,7 @@ class DlqEventConsumerTest {
     void fallsBackToTopLevelException() {
         dlqEventConsumer.consume("payload", record(), null, "org.spring.Wrapper", "boom");
 
-        verify(recorder).recordDlq(TOPIC, "org.spring.Wrapper", "boom");
+        verify(reporter).recordDlq(TOPIC, "org.spring.Wrapper", "boom");
     }
 
     @Test
@@ -143,6 +143,6 @@ class DlqEventConsumerTest {
         assertThatThrownBy(() -> dlqEventConsumer.consume("payload", record(), "x.Y", null, "boom"))
                 .isInstanceOf(IllegalStateException.class);
 
-        verify(recorder).recordDlq(TOPIC, "x.Y", "boom");
+        verify(reporter).recordDlq(TOPIC, "x.Y", "boom");
     }
 }
