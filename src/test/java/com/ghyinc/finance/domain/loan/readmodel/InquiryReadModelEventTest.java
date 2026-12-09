@@ -16,7 +16,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class InquiryReadModelEventTest {
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), SEOUL);
     private final InquiryPollingProperties properties =
             new InquiryPollingProperties(Duration.ofSeconds(60), Duration.ofSeconds(2));
 
@@ -54,7 +55,7 @@ class InquiryReadModelEventTest {
 
         InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties, CLOCK);
 
-        long expected = createdAt.plusSeconds(60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long expected = createdAt.plusSeconds(60).atZone(SEOUL).toInstant().toEpochMilli();
         assertThat(event.deadlineAtEpochMs()).isEqualTo(expected);
     }
 
