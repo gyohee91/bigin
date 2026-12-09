@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.List;
 
 /**
@@ -22,6 +23,7 @@ public class InquirySnapShotLoader {
     private final LoanLimitInquiryRepository loanLimitInquiryRepository;
     private final LoanLimitProductResultRepository loanLimitProductResultRepository;
     private final InquiryPollingProperties pollingProperties;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public InquirySnapShot load(String inquiryNo) {
@@ -33,6 +35,6 @@ public class InquirySnapShotLoader {
                 loanLimitProductResultRepository.findProductResultsByInquiryId(inquiry.getId(), Pageable.unpaged()).getContent();
 
         return new InquirySnapShot(inquiryNo, inquiry.getTotalProductCount(), inquiry.getStatus().name(), items,
-                pollingProperties.deadlineAtEpochMs(inquiry.getCreatedAt()));
+                pollingProperties.deadlineAtEpochMs(inquiry.getCreatedAt(), clock));
     }
 }

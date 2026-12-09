@@ -13,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -68,6 +69,7 @@ public class StaleInquiryRecoveryScheduler {
     private final LoanLimitInquiryRepository loanLimitInquiryRepository;
     private final StaleInquiryProperties properties;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     /** keyset 커서. 직전 페이지의 마지막 행 위치로, 이 값보다 뒤의 행만 다음 페이지로 읽는다 */
     private record Cursor(LocalDateTime updatedAt, Long id) {}
@@ -90,7 +92,7 @@ public class StaleInquiryRecoveryScheduler {
         // 벽시계 변경의 영향을 받지 않도록 시간 예산은 nanoTime 으로 계산한다
         long deadlineNanos = System.nanoTime() + properties.maxRunDuration().toNanos();
         // stale 기준 시각의 출발점. 상태별 타임아웃을 빼서 사이클 내내 같은 값으로 쓴다
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         process(InquiryStatus.ACCEPTED, now.minus(properties.acceptedTimeout()), deadlineNanos);
         process(InquiryStatus.PENDING, now.minus(properties.pendingTimeout()), deadlineNanos);
         process(InquiryStatus.IN_PROGRESS, now.minus(properties.inProgressTimeout()), deadlineNanos);

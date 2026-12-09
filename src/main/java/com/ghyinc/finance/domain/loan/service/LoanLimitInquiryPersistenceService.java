@@ -31,6 +31,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,7 @@ public class LoanLimitInquiryPersistenceService {
     private final InquiryPollingProperties properties;
 
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final Clock clock;
 
     /**
      * 1단계: 선저장 트랜잭션 (짧게, commit).
@@ -124,7 +126,7 @@ public class LoanLimitInquiryPersistenceService {
                 .mapToInt(List::size)
                 .sum();
         loanLimitInquiry.initProductCount(totalProductCount);
-        applicationEventPublisher.publishEvent(InquiryReadModelEvent.seed(loanLimitInquiry, properties));
+        applicationEventPublisher.publishEvent(InquiryReadModelEvent.seed(loanLimitInquiry, properties, clock));
 
         return new PreparedFanout(loanLimitInquiry.getId(), requestProductMap);
     }
@@ -275,7 +277,7 @@ public class LoanLimitInquiryPersistenceService {
                         .build()
         );
 
-        return LoanLimitInquiryResponse.from(inquiry, properties);
+        return LoanLimitInquiryResponse.from(inquiry, properties, clock);
     }
 
     /**
@@ -295,7 +297,7 @@ public class LoanLimitInquiryPersistenceService {
             LoanLimitAdaptorRequest adaptorRequest
     ) {
         // 다른 주체(장애 복구 배치 등)가 먼저 FAILED 로 돌렸다면 0건 → 중단 (이미 슬롯이 해제된 건을 되살리지 않음)
-        if (loanLimitInquiryRepository.transit(inquiryNo, InquiryStatus.ACCEPTED, InquiryStatus.PENDING, LocalDateTime.now()) == 0) {
+        if (loanLimitInquiryRepository.transit(inquiryNo, InquiryStatus.ACCEPTED, InquiryStatus.PENDING, LocalDateTime.now(clock)) == 0) {
             throw new InquiryClaimExpiredException();
         }
         LoanLimitInquiry inquiry = loanLimitInquiryRepository.findByInquiryNo(inquiryNo).orElseThrow();
@@ -310,6 +312,6 @@ public class LoanLimitInquiryPersistenceService {
                         .adaptorRequest(adaptorRequest)
                         .build()
         );
-        return LoanLimitInquiryResponse.from(inquiry, properties);
+        return LoanLimitInquiryResponse.from(inquiry, properties, clock);
     }
 }

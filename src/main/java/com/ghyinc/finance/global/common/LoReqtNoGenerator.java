@@ -6,6 +6,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LoReqtNoGenerator {
     private final StringRedisTemplate redisTemplate;
+    private final Clock clock;
 
     private static final String KEY_PREFIX = "SEQ";
     private static final int SEQ_WIDTH = 7;
@@ -26,9 +28,9 @@ public class LoReqtNoGenerator {
     // INCR + 첫 채번 시 TTL 설정을 원자적으로 수행
     private static final RedisScript<Long> INCR_WITH_EXPIRE_SCRIPT = RedisScript.of(
                     """
-                    local val = redis.call('INCRBY', KEYS[1], ARGV[1])
-                    if val == tonumber(ARGV[1]) then
-                      redis.call('EXPIRE', KEYS[1], ARGV[2])
+                    local val = redis.call('INCR', KEYS[1])
+                    if val == 1 then
+                      redis.call('EXPIRE', KEYS[1], ARGV[1])
                     end
                     return val
                     """,
@@ -36,11 +38,12 @@ public class LoReqtNoGenerator {
     );
 
     public String generate(String prefix) {
-        String date = DateUtils.toDateString(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now(clock);
+        String date = DateUtils.toDateString(now);
 
         // Redis Key: SEQ:LR:20260706
         String redisKey = KEY_PREFIX + ":" + prefix + ":" + date;
-        long ttlSeconds = this.untilMidnight().toSeconds();
+        long ttlSeconds = this.untilMidnight(now).toSeconds();
 
         Long seq = redisTemplate.execute(
                 INCR_WITH_EXPIRE_SCRIPT,
@@ -59,8 +62,7 @@ public class LoReqtNoGenerator {
     /**
      * 자정 기준 초기화 (익일 00:00 + 1시간)
      */
-    private Duration untilMidnight() {
-        LocalDateTime now = LocalDateTime.now();
+    private Duration untilMidnight(LocalDateTime now) {
         LocalDateTime midnight = now.toLocalDate()
                 .plusDays(1)
                 .atStartOfDay();

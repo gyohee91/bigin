@@ -31,7 +31,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,13 +86,17 @@ class LoanLimitSenderServiceTest {
     @Mock
     private PartnerSlaMetrics partnerSlaMetrics;
 
-    @Mock
-    private InquiryPollingProperties properties;
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    private static final InquiryPollingProperties POLLING_PROPERTIES =
+            new InquiryPollingProperties(Duration.ofSeconds(60), Duration.ofSeconds(2));
 
     @BeforeEach
     void setUp() {
-        LoanLimitInquiryPersistenceService persistenceService = new LoanLimitInquiryPersistenceService(
-                loanLimitInquiryRepository, productService, outboxEventWriter, auditLogWriter, partnerSlaMetrics, generator, properties, applicationEventPublisher
+        // 실제 영속 서비스 (엔티티 상태 검증용)
+        LoanLimitInquiryPersistenceService setUpPersistenceService = new LoanLimitInquiryPersistenceService(
+                loanLimitInquiryRepository, productService, outboxEventWriter, auditLogWriter,
+                partnerSlaMetrics, generator, POLLING_PROPERTIES, applicationEventPublisher, CLOCK
         );
 
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
@@ -107,7 +114,7 @@ class LoanLimitSenderServiceTest {
         );
 
         loanLimitSenderService = new LoanLimitSenderService(
-                adaptorFactory, persistenceService, executor, partnerOrTimeouts, meterRegistry
+                adaptorFactory, setUpPersistenceService, executor, partnerOrTimeouts, meterRegistry
         );
     }
 

@@ -10,14 +10,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.*;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class InquiryReadModelEventTest {
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
     private final InquiryPollingProperties properties =
             new InquiryPollingProperties(Duration.ofSeconds(60), Duration.ofSeconds(2));
 
@@ -36,7 +35,7 @@ class InquiryReadModelEventTest {
         inquiry.initProductCount(2);
         inquiry.updateInquiryStatus(InquiryStatus.IN_PROGRESS);
 
-        InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties);
+        InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties, CLOCK);
 
         assertThat(event.seed()).isTrue();
         assertThat(event.inquiryNo()).isEqualTo("LL1");
@@ -53,7 +52,7 @@ class InquiryReadModelEventTest {
         ReflectionTestUtils.setField(inquiry, "createdAt", createdAt);
         inquiry.initProductCount(1);
 
-        InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties);
+        InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties, CLOCK);
 
         long expected = createdAt.plusSeconds(60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         assertThat(event.deadlineAtEpochMs()).isEqualTo(expected);
@@ -65,11 +64,9 @@ class InquiryReadModelEventTest {
         LoanLimitInquiry inquiry = LoanLimitInquiry.builder().inquiryNo("LL1").build();
         inquiry.initProductCount(1);
 
-        long before = System.currentTimeMillis();
-        InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties);
-        long after = System.currentTimeMillis();
+        InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties, CLOCK);
 
-        assertThat(event.deadlineAtEpochMs()).isBetween(before + 60_000L, after + 60_000L);
+        assertThat(event.deadlineAtEpochMs()).isBetween(CLOCK.millis() + 60_000L, CLOCK.millis() + 60_000L);
     }
 
     @Test

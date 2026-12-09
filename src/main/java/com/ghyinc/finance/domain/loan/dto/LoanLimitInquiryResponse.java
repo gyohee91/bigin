@@ -5,9 +5,7 @@ import com.ghyinc.finance.domain.loan.config.InquiryPollingProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.Clock;
 
 @Schema(description = "금리 한도조회 (응답)")
 @Builder
@@ -27,14 +25,13 @@ public record LoanLimitInquiryResponse(
         @Schema(description = "권장 폴링 간격(ms)")
         long pollIntervalMs
 ) {
-    public static LoanLimitInquiryResponse from(LoanLimitInquiry inquiry, InquiryPollingProperties properties) {
-        LocalDateTime baseAt = inquiry.getCreatedAt() != null ? inquiry.getCreatedAt() : LocalDateTime.now();
-        LocalDateTime deadline = baseAt.plus(properties.clientWaitLimit());
+    public static LoanLimitInquiryResponse from(LoanLimitInquiry inquiry, InquiryPollingProperties properties, Clock clock) {
+        long deadlineAtMs = properties.deadlineAtEpochMs(inquiry.getCreatedAt(), clock);
         return LoanLimitInquiryResponse.builder()
                 .inquiryNo(inquiry.getInquiryNo())
                 .success(true)
-                .remainingMs(Math.max(0, Duration.between(LocalDateTime.now(), deadline).toMillis()))
-                .deadlineAtEpochMs(deadline.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                .remainingMs(Math.max(0, deadlineAtMs - clock.millis()))
+                .deadlineAtEpochMs(deadlineAtMs)
                 .pollIntervalMs(properties.pollInterval().toMillis())
                 .build();
     }

@@ -14,15 +14,18 @@ import com.ghyinc.finance.domain.loan.readmodel.InquiryReadModelEvent;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.global.lock.RedisLockExecutor;
 import org.apache.kafka.common.errors.InvalidRequestException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,7 +40,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class LoanLimitResultServiceTest {
 
-    @InjectMocks
     private LoanLimitResultService loanLimitResultService;
 
     @Mock
@@ -57,6 +59,16 @@ class LoanLimitResultServiceTest {
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+
+    @BeforeEach
+    void setUp() {
+        loanLimitResultService = new LoanLimitResultService(
+                resultAdaptorFactory, loanLimitProductResultRepository, loanLimitCounterService, auditLogWriter, applicationEventPublisher, CLOCK
+        );
+    }
 
     private LoanLimitInquiry buildInquiry() {
         return LoanLimitInquiry.builder()

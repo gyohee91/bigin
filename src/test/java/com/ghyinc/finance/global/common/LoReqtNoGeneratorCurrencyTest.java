@@ -1,5 +1,6 @@
 package com.ghyinc.finance.global.common;
 
+import com.ghyinc.finance.global.config.ClockConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,6 +15,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         KafkaAutoConfiguration.class
 })
 @ImportAutoConfiguration(RedisAutoConfiguration.class)
-@Import(LoReqtNoGenerator.class)
+@Import({LoReqtNoGenerator.class, ClockConfig.class})
 class LoReqtNoGeneratorCurrencyTest {
     @Autowired
     private LoReqtNoGenerator generator;
@@ -38,11 +40,14 @@ class LoReqtNoGeneratorCurrencyTest {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
+    @Autowired
+    private Clock clock;
+
     @Test
     @DisplayName("동시 요청 1000건 - Redis INCR 기반 중복 없음")
     void generate_current_noDuplicate() throws InterruptedException {
         // 테스트 메서드 내부에서 직접 키 초기화 (외부 간섭 차단)
-        String date = DateUtils.toDateString(LocalDateTime.now());
+        String date = DateUtils.toDateString(LocalDateTime.now(clock));
         redisTemplate.delete("SEQ:LR:" + date);
 
         int threadCount = 1000;
@@ -72,7 +77,7 @@ class LoReqtNoGeneratorCurrencyTest {
         // then
         assertThat(failCount.get()).isEqualTo(0);
         assertThat(results).hasSize(threadCount);
-        assertThat(results).allMatch(r -> r.matches("LR\\d{8}\\d{5}"));
+        assertThat(results).allMatch(r -> r.matches("LR\\d{8}\\d{7}"));
     }
 
     @Test
@@ -113,5 +118,21 @@ class LoReqtNoGeneratorCurrencyTest {
         // LR과 LL 채번 결과가 겹치지 않음
         lrResults.retainAll(llResults);
         assertThat(lrResults).isEmpty();
+    }
+
+    @Test
+    @DisplayName("채번은 1부터 1씩 증가하고, 키에는 TTL 이 설정된다")
+    void generate_incrementsByOne_andSetsTtl() {
+        String date = DateUtils.toDateString(LocalDateTime.now(clock));
+        String key = "SEQ:LR:" + date;
+        redisTemplate.delete(key);
+
+        String first = generator.generate("LR");
+        String second = generator.generate("LR");
+
+        assertThat(first).isEqualTo("LR" + date + "0000001");
+        assertThat(second).isEqualTo("LR" + date + "0000002");
+        Long ttl = redisTemplate.getExpire(key);
+        assertThat(ttl).isPositive().isLessThanOrEqualTo(25 * 3600L);
     }
 }

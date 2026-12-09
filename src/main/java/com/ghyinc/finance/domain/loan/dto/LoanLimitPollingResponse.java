@@ -110,10 +110,10 @@ public record LoanLimitPollingResponse(
                 .build();
     }
 
-    public LoanLimitPollingResponse withDeadline(InquiryStatus status, long deadlineAtMs, long pollIntervalMs) {
+    public LoanLimitPollingResponse withDeadline(InquiryStatus status, long deadlineAtMs, long pollIntervalMs, long nowMs) {
         if (deadlineAtMs <= 0)  return this;        // 마감 정보를 모르면 판단하지 않는다
         boolean terminal = status != null && status.isTerminal();
-        long remainingMs = terminal ? 0 : Math.max(0, deadlineAtMs - System.currentTimeMillis());
+        long remainingMs = terminal ? 0 : Math.max(0, deadlineAtMs - nowMs);
         return this.toBuilder()
                 .expired(!terminal && remainingMs == 0)
                 .remainingMs(remainingMs)

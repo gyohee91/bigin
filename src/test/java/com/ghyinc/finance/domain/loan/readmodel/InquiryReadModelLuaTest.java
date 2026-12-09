@@ -14,6 +14,9 @@ import org.redisson.config.Config;
 import org.redisson.spring.data.connection.RedissonConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +31,10 @@ class InquiryReadModelLuaTest {
     static StringRedisTemplate redis;
     InquiryReadModelStore store;
     String loReqtNo;
+
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+
 
     @BeforeAll
     static void connect() {
@@ -51,7 +58,7 @@ class InquiryReadModelLuaTest {
 
     @BeforeEach
     void setUp() {
-        store = new InquiryReadModelStore(redis, new ObjectMapper(), new PollingMetrics(new SimpleMeterRegistry()), true, 60, 15, 3000);
+        store = new InquiryReadModelStore(redis, new ObjectMapper(), new PollingMetrics(new SimpleMeterRegistry()), CLOCK, true, 60, 15, 3000);
         loReqtNo = "TEST-" + UUID.randomUUID();
     }
 
@@ -160,7 +167,7 @@ class InquiryReadModelLuaTest {
     @DisplayName("종료되지 않은 건이 reconcile 간격을 넘으면 MISS로 취급한다")
     void read_treatsAsMiss_whenReconcileIntervalExceeded() {
         store.upsert(loReqtNo, true, 2, "IN_PROGRESS", List.of(this.dto("LR1", PartnerInquiryStatus.SEND_SUCCESS, null)), 0L);
-        redis.opsForHash().put(this.metaKey(), "syncedAt", String.valueOf(System.currentTimeMillis() - 60_000));
+        redis.opsForHash().put(this.metaKey(), "syncedAt", String.valueOf(CLOCK.millis() - 60_000));
 
         assertThat(store.read(loReqtNo, null, 0, 20).type()).isEqualTo(Type.MISS);
     }

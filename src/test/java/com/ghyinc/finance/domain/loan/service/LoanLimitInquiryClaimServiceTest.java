@@ -5,18 +5,21 @@ import com.ghyinc.finance.domain.loan.enums.InquiryStatus;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.global.common.LoReqtNoGenerator;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,8 +33,9 @@ import static org.mockito.Mockito.never;
 class LoanLimitInquiryClaimServiceTest {
 
     private static final String DEDUP_KEY = "1:PERSONAL_CREDIT:20260101";
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
-    @InjectMocks
     private LoanLimitInquiryClaimService claimService;
 
     @Mock
@@ -39,6 +43,13 @@ class LoanLimitInquiryClaimServiceTest {
 
     @Mock
     private LoanLimitInquiryRepository loanLimitInquiryRepository;
+
+    @BeforeEach
+    void setUp() {
+        claimService = new LoanLimitInquiryClaimService(
+                generator, loanLimitInquiryRepository, CLOCK
+        );
+    }
 
     @Test
     @DisplayName("claim - Redis 에 의존하지 않는 채번(generateGuid)으로 inquiryNo 를 만들고 ACCEPTED 행을 즉시 flush 하여 반환")

@@ -29,7 +29,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -56,6 +59,7 @@ class LoanLimitServiceTest {
 
     private static final String DEDUP_KEY_PATTERN = "1:PERSONAL_CREDIT:\\d{8}";
     private static final String LOCK_KEY = "loan:request:lock:1:PERSONAL_CREDIT";
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
     private static final InquiryPollingProperties POLLING_PROPERTIES =
             new InquiryPollingProperties(Duration.ofSeconds(60), Duration.ofSeconds(2));
@@ -78,7 +82,7 @@ class LoanLimitServiceTest {
     void setUp() {
         loanLimitService = new LoanLimitService(
                 loanLimitInquiryRepository, loanLimitProductResultRepository,
-                lockExecutor, inquiryCreator, POLLING_PROPERTIES);
+                lockExecutor, inquiryCreator, POLLING_PROPERTIES, CLOCK);
     }
 
     private LoanLimitRequest buildRequest() {
@@ -328,7 +332,7 @@ class LoanLimitServiceTest {
         LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
                 .inquiryNo("LL1").userId(1L).loanType(LoanType.PERSONAL_CREDIT).build();
         ReflectionTestUtils.setField(inquiry, "status", InquiryStatus.IN_PROGRESS);
-        ReflectionTestUtils.setField(inquiry, "createdAt", java.time.LocalDateTime.now());
+        ReflectionTestUtils.setField(inquiry, "createdAt", java.time.LocalDateTime.now(CLOCK));
         given(loanLimitInquiryRepository.findByInquiryNo("LL1")).willReturn(Optional.of(inquiry));
         Pageable pageable = PageRequest.of(0, 20);
         given(loanLimitProductResultRepository.findProductResultsByInquiryId(any(), eq(pageable)))
@@ -337,9 +341,9 @@ class LoanLimitServiceTest {
         LoanLimitPollingResponse response = loanLimitService.getInquiryResult("LL1", pageable);
 
         assertThat(response.expired()).isFalse();
-        assertThat(response.remainingMs()).isBetween(1L, 60_000L);
+        assertThat(response.remainingMs()).isEqualTo(60_000L);
         assertThat(response.pollIntervalMs()).isEqualTo(2_000L);
-        assertThat(response.deadlineAtEpochMs()).isPositive();
+        assertThat(response.deadlineAtEpochMs()).isEqualTo(CLOCK.millis() + 60_000);
     }
 
     @Test
@@ -348,7 +352,7 @@ class LoanLimitServiceTest {
         LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
                 .inquiryNo("LL1").userId(1L).loanType(LoanType.PERSONAL_CREDIT).build();
         ReflectionTestUtils.setField(inquiry, "status", InquiryStatus.IN_PROGRESS);
-        ReflectionTestUtils.setField(inquiry, "createdAt", java.time.LocalDateTime.now().minusMinutes(10));
+        ReflectionTestUtils.setField(inquiry, "createdAt", java.time.LocalDateTime.now(CLOCK).minusMinutes(10));
         given(loanLimitInquiryRepository.findByInquiryNo("LL1")).willReturn(Optional.of(inquiry));
         Pageable pageable = PageRequest.of(0, 20);
         given(loanLimitProductResultRepository.findProductResultsByInquiryId(any(), eq(pageable)))

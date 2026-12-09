@@ -6,6 +6,7 @@ import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitProductResult;
 import lombok.Builder;
 
+import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
 
@@ -26,14 +27,14 @@ public record InquiryReadModelEvent(
         List<LoanLimitProductResultDto> items,
         long deadlineAtEpochMs
 ) {
-    public static InquiryReadModelEvent seed(LoanLimitInquiry inquiry, InquiryPollingProperties properties) {
+    public static InquiryReadModelEvent seed(LoanLimitInquiry inquiry, InquiryPollingProperties properties, Clock clock) {
         return InquiryReadModelEvent.builder()
                 .inquiryNo(inquiry.getInquiryNo())
                 .seed(true)
                 .total(inquiry.getTotalProductCount())
                 .inquiryStatus(inquiry.getStatus().name())
                 .items(toDtos(inquiry.getProductResults()))
-                .deadlineAtEpochMs(properties.deadlineAtEpochMs(inquiry.getCreatedAt()))
+                .deadlineAtEpochMs(properties.deadlineAtEpochMs(inquiry.getCreatedAt(), clock))
                 .build();
     }
 

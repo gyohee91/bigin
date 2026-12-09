@@ -18,9 +18,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.*;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +30,8 @@ import static org.mockito.Mockito.when;
 class InquirySnapShotLoaderTest {
     private static final InquiryPollingProperties PROPS =
             new InquiryPollingProperties(Duration.ofSeconds(60), Duration.ofSeconds(2));
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
     @Mock
     private LoanLimitInquiryRepository loanLimitInquiryRepository;
@@ -43,7 +43,7 @@ class InquirySnapShotLoaderTest {
 
     @BeforeEach
     void setUp() {
-        loader = new InquirySnapShotLoader(loanLimitInquiryRepository, loanLimitProductResultRepository, PROPS);
+        loader = new InquirySnapShotLoader(loanLimitInquiryRepository, loanLimitProductResultRepository, PROPS, CLOCK);
     }
 
     @Test
@@ -80,6 +80,6 @@ class InquirySnapShotLoaderTest {
         assertThat(snapShot.status()).isEqualTo("PENDING");
         assertThat(snapShot.items()).hasSize(2);
         assertThat(snapShot.deadlineAtEpochMs())
-                .isEqualTo(createdAt.plusSeconds(60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
+                .isEqualTo(Instant.parse("2026-01-01T03:01:00Z").toEpochMilli());
     }
 }

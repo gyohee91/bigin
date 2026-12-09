@@ -17,6 +17,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 
@@ -29,14 +32,18 @@ import static org.mockito.Mockito.*;
 class InquiryReadModelStoreTest {
     @Mock
     StringRedisTemplate redis;
+
     SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
     private InquiryReadModelStore store(boolean enabled) {
         return this.store(enabled, new ObjectMapper());
     }
 
     private InquiryReadModelStore store(boolean enabled, ObjectMapper objectMapper) {
-        return new InquiryReadModelStore(redis, objectMapper, new PollingMetrics(meterRegistry),
+        return new InquiryReadModelStore(redis, objectMapper, new PollingMetrics(meterRegistry), CLOCK,
                 enabled, 3600, 15, 3000);
     }
 

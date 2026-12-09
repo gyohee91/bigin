@@ -17,8 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.*;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,7 +44,10 @@ class StaleInquiryRecoverySchedulerTest {
     private static final Duration MAX_RUN = Duration.ofSeconds(30);
     private static final Duration LOCK_AT_LEAST = Duration.ofSeconds(20);
     private static final LocalDateTime BASE = LocalDateTime.of(2026, 1, 1, 12, 0, 0);
-
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    private static final LocalDateTime NOW = LocalDateTime.now(CLOCK);
+    
     @Mock
     private StaleInquiryFailService staleInquiryFailService;
 
@@ -71,7 +73,8 @@ class StaleInquiryRecoverySchedulerTest {
                 staleInquiryFailService,
                 loanLimitInquiryRepository,
                 new StaleInquiryProperties(ACCEPTED_TIMEOUT, PENDING_TIMEOUT, IN_PROGRESS_TIMEOUT, batchSize, maxRunDuration, FIXED_DELAY, LOCK_AT_LEAST),
-                meterRegistry
+                meterRegistry,
+                CLOCK
         );
     }
 
@@ -157,19 +160,16 @@ class StaleInquiryRecoverySchedulerTest {
     @Test
     @DisplayName("상태별로 서로 다른 타임아웃으로 기준 시각(before)을 계산한다")
     void usesPerStatusTimeoutForBefore() {
-        LocalDateTime start = LocalDateTime.now();
         scheduler.failStaleInquiries();
-        LocalDateTime end = LocalDateTime.now();
 
-        assertBeforeIsNowMinus(InquiryStatus.ACCEPTED, ACCEPTED_TIMEOUT, start, end);
-        assertBeforeIsNowMinus(InquiryStatus.PENDING, PENDING_TIMEOUT, start, end);
-        assertBeforeIsNowMinus(InquiryStatus.IN_PROGRESS, IN_PROGRESS_TIMEOUT, start, end);
+        assertBeforeIs(InquiryStatus.ACCEPTED, NOW.minus(ACCEPTED_TIMEOUT));
+        assertBeforeIs(InquiryStatus.PENDING, NOW.minus(PENDING_TIMEOUT));
+        assertBeforeIs(InquiryStatus.IN_PROGRESS, NOW.minus(IN_PROGRESS_TIMEOUT));
     }
 
-    private void assertBeforeIsNowMinus(InquiryStatus status, Duration timeout, LocalDateTime start, LocalDateTime end) {
-        ArgumentCaptor<LocalDateTime> captor = ArgumentCaptor.forClass(LocalDateTime.class);
-        then(loanLimitInquiryRepository).should().findStale(eq(status), captor.capture(), any(Pageable.class));
-        assertThat(captor.getValue()).isBetween(start.minus(timeout), end.minus(timeout));
+    private void assertBeforeIs(InquiryStatus status, LocalDateTime expected) {
+        then(loanLimitInquiryRepository).should()
+                .findStale(eq(status), eq(expected), any(Pageable.class));
     }
 
     @Test

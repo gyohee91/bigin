@@ -3,11 +3,11 @@ package com.ghyinc.finance.domain.loan.service;
 import com.ghyinc.finance.domain.loan.enums.InquiryStatus;
 import com.ghyinc.finance.domain.loan.readmodel.InquiryReadModelEvent;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -15,9 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ghyinc.finance.domain.loan.config.StaleInquiryProperties;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
+import java.time.*;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +30,8 @@ import static org.mockito.Mockito.never;
 class StaleInquiryFailServiceTest {
 
     private static final LocalDateTime BEFORE = LocalDateTime.of(2026, 11, 23, 10, 0);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    private static final LocalDateTime NOW = LocalDateTime.now(CLOCK);   // 2026-01-01T09:00
 
     @Mock
     private LoanLimitInquiryRepository loanLimitInquiryRepository;
@@ -39,8 +39,14 @@ class StaleInquiryFailServiceTest {
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
-    @InjectMocks
     private StaleInquiryFailService staleInquiryFailService;
+
+    @BeforeEach
+    void setUp() {
+        staleInquiryFailService = new StaleInquiryFailService(
+                loanLimitInquiryRepository, applicationEventPublisher, PROPS, CLOCK
+        );
+    }
 
     // ------------------------------------------------------------------ failIfStale (건별)
 
@@ -82,14 +88,10 @@ class StaleInquiryFailServiceTest {
         given(loanLimitInquiryRepository.failIfStale(any(), any(), any(), any(LocalDateTime.class)))
                 .willReturn(1);
 
-        LocalDateTime start = LocalDateTime.now();
         staleInquiryFailService.failIfStale(7L, "LL_7", InquiryStatus.ACCEPTED, BEFORE);
-        LocalDateTime end = LocalDateTime.now();
 
-        ArgumentCaptor<LocalDateTime> nowCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
         then(loanLimitInquiryRepository).should().failIfStale(
-                eq(7L), eq(InquiryStatus.ACCEPTED), eq(BEFORE), nowCaptor.capture());
-        assertThat(nowCaptor.getValue()).isBetween(start, end);
+                eq(7L), eq(InquiryStatus.ACCEPTED), eq(BEFORE), eq(NOW));
     }
 
     @Test
@@ -163,21 +165,18 @@ class StaleInquiryFailServiceTest {
         given(loanLimitInquiryRepository.findInquiryNosFailedSince(any(), any(LocalDateTime.class)))
                 .willReturn(List.of("LL_1"));
 
-        LocalDateTime start = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
-        staleInquiryFailService.failAllIfStale(ids, InquiryStatus.PENDING, BEFORE);
-        LocalDateTime end = LocalDateTime.now();
+        Clock nanoClock = Clock.fixed(Instant.parse("2026-01-01T00:00:00.123456789Z"), ZoneId.of("Asia/Seoul"));
+        StaleInquiryFailService service = new StaleInquiryFailService(
+                loanLimitInquiryRepository, applicationEventPublisher, PROPS, nanoClock
+        );
 
-        ArgumentCaptor<LocalDateTime> nowCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
-        ArgumentCaptor<LocalDateTime> sinceCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
-        then(loanLimitInquiryRepository).should()
-                .failAllIfStale(eq(ids), eq(InquiryStatus.PENDING), eq(BEFORE), nowCaptor.capture());
-        then(loanLimitInquiryRepository).should()
-                .findInquiryNosFailedSince(eq(ids), sinceCaptor.capture());
+        service.failAllIfStale(ids, InquiryStatus.PENDING, BEFORE);
 
-        assertThat(sinceCaptor.getValue()).isEqualTo(nowCaptor.getValue());
-        // DB 정밀도에 따른 반올림으로 >= 비교가 어긋나지 않도록 밀리초 단위여야 한다
-        assertThat(nowCaptor.getValue().getNano() % 1_000_000).isZero();
-        assertThat(nowCaptor.getValue()).isBetween(start, end);
+        LocalDateTime expected = LocalDateTime.of(2026, 1, 1, 9, 0, 0, 123_000_000);
+        then(loanLimitInquiryRepository).should()
+                .failAllIfStale(eq(ids), eq(InquiryStatus.PENDING), eq(BEFORE), eq(expected));
+        then(loanLimitInquiryRepository).should()
+                .findInquiryNosFailedSince(eq(ids), eq(expected));
     }
 
     @Test
@@ -225,7 +224,7 @@ class StaleInquiryFailServiceTest {
             Duration.ofMinutes(2), Duration.ofMinutes(3), Duration.ofMinutes(5), 100, Duration.ofSeconds(30), Duration.ofSeconds(10), Duration.ofSeconds(20));
 
     private StaleInquiryFailService withProperties() {
-        return new StaleInquiryFailService(loanLimitInquiryRepository, applicationEventPublisher, PROPS);
+        return new StaleInquiryFailService(loanLimitInquiryRepository, applicationEventPublisher, PROPS, CLOCK);
     }
 
     @Test
@@ -268,22 +267,20 @@ class StaleInquiryFailServiceTest {
                 any(), any(LocalDateTime.class), any(LocalDateTime.class), any(LocalDateTime.class), any(LocalDateTime.class)))
                 .willReturn(0);
 
-        LocalDateTime start = LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
-        withProperties().repairIfStale("LL_1");
-        LocalDateTime end = LocalDateTime.now();
+        Clock nanoClock = Clock.fixed(Instant.parse("2026-01-01T00:00:00.123456789Z"), ZoneId.of("Asia/Seoul"));
+        StaleInquiryFailService service = new StaleInquiryFailService(
+                loanLimitInquiryRepository, applicationEventPublisher, PROPS, nanoClock
+        );
 
-        ArgumentCaptor<LocalDateTime> accepted = ArgumentCaptor.forClass(LocalDateTime.class);
-        ArgumentCaptor<LocalDateTime> pending = ArgumentCaptor.forClass(LocalDateTime.class);
-        ArgumentCaptor<LocalDateTime> inProgress = ArgumentCaptor.forClass(LocalDateTime.class);
-        ArgumentCaptor<LocalDateTime> now = ArgumentCaptor.forClass(LocalDateTime.class);
+        service.repairIfStale("LL_1");
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 9, 0, 0, 123_000_000); // 밀리초 절삭
         then(loanLimitInquiryRepository).should().failIfStaleByInquiryNo(
-                eq("LL_1"), accepted.capture(), pending.capture(), inProgress.capture(), now.capture());
-
-        assertThat(now.getValue()).isBetween(start, end);
-        assertThat(now.getValue().getNano() % 1_000_000).isZero();
-        assertThat(accepted.getValue()).isEqualTo(now.getValue().minusMinutes(2));
-        assertThat(pending.getValue()).isEqualTo(now.getValue().minusMinutes(3));
-        assertThat(inProgress.getValue()).isEqualTo(now.getValue().minusMinutes(5));
+                "LL_1",
+                now.minusMinutes(2),    // accepted
+                now.minusMinutes(3),    // pending
+                now.minusMinutes(5),    // in-progress
+                now);
     }
 
     @Test

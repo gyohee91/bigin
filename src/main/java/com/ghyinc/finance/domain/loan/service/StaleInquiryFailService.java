@@ -9,6 +9,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -46,6 +47,7 @@ public class StaleInquiryFailService {
     private final LoanLimitInquiryRepository loanLimitInquiryRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final StaleInquiryProperties properties;
+    private final Clock clock;
 
     /**
      * 한 건을 CAS 로 FAILED 처리한다. 배치의 묶음 처리가 실패했을 때의 건별 폴백 경로.
@@ -58,7 +60,7 @@ public class StaleInquiryFailService {
      */
     @Transactional
     public boolean failIfStale(Long id, String inquiryNo, InquiryStatus expected, LocalDateTime before) {
-        int updated = loanLimitInquiryRepository.failIfStale(id, expected, before, LocalDateTime.now());
+        int updated = loanLimitInquiryRepository.failIfStale(id, expected, before, LocalDateTime.now(clock));
         if (updated == 0) {
             return false;       // 그 사이 정상 진행되었거나 다른 인스턴스가 처리함
         }
@@ -88,7 +90,7 @@ public class StaleInquiryFailService {
         if (ids.isEmpty())   return 0;
 
         // 밀리초로 자른다: DB 컬럼 정밀도(마이크로초 등)에 따라 now가 반올림되면 아래 >= 비교가 어긋난다
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MILLIS);
 
         int updated = loanLimitInquiryRepository.failAllIfStale(ids, expected, before, now);
         if (updated == 0)   return 0;
@@ -114,7 +116,7 @@ public class StaleInquiryFailService {
      */
     @Transactional
     public boolean repairIfStale(String inquiryNo) {
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MILLIS);
         int updated = loanLimitInquiryRepository.failIfStaleByInquiryNo(inquiryNo,
                 now.minus(properties.acceptedTimeout()),
                 now.minus(properties.pendingTimeout()),

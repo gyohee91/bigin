@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
 /**
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
 public class LoanLimitInquiryClaimService {
     private final LoReqtNoGenerator generator;
     private final LoanLimitInquiryRepository loanLimitInquiryRepository;
+    private final Clock clock;
 
     /**
      * 당일 조회 슬롯을 선점한다. ACCEPTED 상태의 최소 행(개인정보 없음)을 INSERT 하고 즉시 커밋한다.
@@ -58,6 +60,6 @@ public class LoanLimitInquiryClaimService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void abort(String inquiryNo) {
-        loanLimitInquiryRepository.failIfAccepted(inquiryNo, LocalDateTime.now());
+        loanLimitInquiryRepository.failIfAccepted(inquiryNo, LocalDateTime.now(clock));
     }
 }

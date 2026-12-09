@@ -11,6 +11,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,9 +40,12 @@ class LoReqtNoGeneratorTest {
 
     private LoReqtNoGenerator generator;
 
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+
+
     @BeforeEach
     void setUp() {
-        generator = new LoReqtNoGenerator(redisTemplate);
+        generator = new LoReqtNoGenerator(redisTemplate, CLOCK);
     }
 
     @Test
@@ -52,8 +58,8 @@ class LoReqtNoGeneratorTest {
         String loReqtNo = generator.generate("LR");
 
         // then
-        assertThat(loReqtNo).matches("LR\\d{8}\\d{5}");
-        assertThat(loReqtNo).hasSize(15);
+        assertThat(loReqtNo).matches("LR\\d{8}\\d{7}");
+        assertThat(loReqtNo).hasSize(17);
         assertThat(loReqtNo).startsWith("LR");
     }
 

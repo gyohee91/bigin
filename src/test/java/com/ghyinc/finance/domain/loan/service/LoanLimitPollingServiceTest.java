@@ -16,7 +16,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,12 +49,15 @@ class LoanLimitPollingServiceTest {
     SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     PollingMetrics metrics = new PollingMetrics(meterRegistry);
 
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+
     @BeforeEach
     void setUp() {
         lenient().when(readModel.isEnabled()).thenReturn(true);
         loanLimitPollingService = new LoanLimitPollingService(
                 readModel, loanLimitService, snapShotLoader, metrics,
-                staleInquiryRepair, pollingProperties);
+                staleInquiryRepair, pollingProperties, CLOCK);
     }
 
     private LoanLimitProductResultDto dto(String loReqtNo, Long amount, PartnerInquiryStatus status) {
@@ -73,7 +79,7 @@ class LoanLimitPollingServiceTest {
 
     /** createdAt 이 지금으로부터 elapsed 전인 건의 deadline(epoch ms) = createdAt + clientWaitLimit(60s) */
     private long deadlineOfCreatedAgo(Duration elapsed) {
-        return System.currentTimeMillis() - elapsed.toMillis() + pollingProperties.clientWaitLimit().toMillis();
+        return CLOCK.millis() - elapsed.toMillis() + pollingProperties.clientWaitLimit().toMillis();
     }
 
     /**
@@ -212,7 +218,7 @@ class LoanLimitPollingServiceTest {
         LoanLimitPollingResponse response = loanLimitPollingService.getInquiryResult("LL1", 0, 20, null);
 
         assertThat(response.expired()).isFalse();
-        assertThat(response.remainingMs()).isBetween(1L, 50_000L);
+        assertThat(response.remainingMs()).isEqualTo(50_000L);
         assertThat(response.deadlineAtEpochMs()).isEqualTo(deadline);
         assertThat(response.pollIntervalMs()).isEqualTo(2_000L);
     }

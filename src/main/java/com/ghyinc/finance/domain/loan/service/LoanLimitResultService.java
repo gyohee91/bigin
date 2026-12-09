@@ -20,6 +20,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -61,6 +62,7 @@ public class LoanLimitResultService {
     private final LoanLimitCounterService loanLimitCounterService;
     private final AuditLogWriter auditLogWriter;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final Clock clock;
 
     /**
      * 금융사 한도조회 콜백을 수신하여 처리한다
@@ -143,7 +145,7 @@ public class LoanLimitResultService {
                                         .productCode(item.getProductCode())
                                         .processed(true)
                                         .resultCode(item.getResultCode())
-                                        .occurredAt(LocalDateTime.now())
+                                        .occurredAt(LocalDateTime.now(clock))
                                         .build()
                         );
 

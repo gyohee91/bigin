@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LoanLimitPollingResponseTest {
 
     private static final long POLL_MS = 2_000L;
+    private static final long NOW = 1_700_000_000_000L;
 
     private static LoanLimitPollingResponse base() {
         return LoanLimitPollingResponse.builder()
@@ -30,9 +31,9 @@ class LoanLimitPollingResponseTest {
     @Test
     @DisplayName("withDeadline - 진행 중이고 마감 전이면 expired=false, remainingMs 는 남은 시간")
     void inProgress_beforeDeadline() {
-        long deadline = System.currentTimeMillis() + 30_000L;
+        long deadline = NOW + 30_000L;
 
-        LoanLimitPollingResponse r = base().withDeadline(InquiryStatus.IN_PROGRESS, deadline, POLL_MS);
+        LoanLimitPollingResponse r = base().withDeadline(InquiryStatus.IN_PROGRESS, deadline, POLL_MS, NOW);
 
         assertThat(r.expired()).isFalse();
         assertThat(r.remainingMs()).isBetween(29_000L, 30_000L);
@@ -44,7 +45,7 @@ class LoanLimitPollingResponseTest {
     @DisplayName("withDeadline - 진행 중이고 마감이 지났으면 expired=true, remainingMs=0(음수 아님)")
     void inProgress_pastDeadline() {
         LoanLimitPollingResponse r = base()
-                .withDeadline(InquiryStatus.IN_PROGRESS, System.currentTimeMillis() - 5_000L, POLL_MS);
+                .withDeadline(InquiryStatus.IN_PROGRESS, NOW - 5_000L, POLL_MS, NOW);
 
         assertThat(r.expired()).isTrue();
         assertThat(r.remainingMs()).isZero();
@@ -54,7 +55,7 @@ class LoanLimitPollingResponseTest {
     @DisplayName("withDeadline - 마감 시각과 정확히 같아도(남은 시간 0) expired=true")
     void inProgress_exactlyAtDeadline() {
         LoanLimitPollingResponse r = base()
-                .withDeadline(InquiryStatus.PENDING, System.currentTimeMillis(), POLL_MS);
+                .withDeadline(InquiryStatus.PENDING, NOW, POLL_MS, NOW);
 
         assertThat(r.expired()).isTrue();
         assertThat(r.remainingMs()).isZero();
@@ -63,10 +64,10 @@ class LoanLimitPollingResponseTest {
     @Test
     @DisplayName("withDeadline - 종료 상태는 마감 전이어도 remainingMs=0, expired=false")
     void terminal_beforeDeadline() {
-        long deadline = System.currentTimeMillis() + 30_000L;
+        long deadline = NOW + 30_000L;
 
         for (InquiryStatus status : new InquiryStatus[]{InquiryStatus.SUCCESS, InquiryStatus.PARTIAL_SUCCESS, InquiryStatus.FAILED}) {
-            LoanLimitPollingResponse r = base().withDeadline(status, deadline, POLL_MS);
+            LoanLimitPollingResponse r = base().withDeadline(status, deadline, POLL_MS, NOW);
             assertThat(r.expired()).as(status.name()).isFalse();
             assertThat(r.remainingMs()).as(status.name()).isZero();
         }
@@ -76,7 +77,7 @@ class LoanLimitPollingResponseTest {
     @DisplayName("withDeadline - 종료 상태는 마감이 지나도 expired=false (이미 끝난 건을 '지연'으로 표시하지 않는다)")
     void terminal_pastDeadline() {
         LoanLimitPollingResponse r = base()
-                .withDeadline(InquiryStatus.FAILED, System.currentTimeMillis() - 60_000L, POLL_MS);
+                .withDeadline(InquiryStatus.FAILED, NOW - 60_000L, POLL_MS, NOW);
 
         assertThat(r.expired()).isFalse();
         assertThat(r.remainingMs()).isZero();
@@ -86,7 +87,7 @@ class LoanLimitPollingResponseTest {
     @DisplayName("withDeadline - 상태를 모르면(null) 진행 중으로 본다")
     void nullStatus_treatedAsNonTerminal() {
         LoanLimitPollingResponse r = base()
-                .withDeadline(null, System.currentTimeMillis() - 1_000L, POLL_MS);
+                .withDeadline(null, NOW - 1_000L, POLL_MS, NOW);
 
         assertThat(r.expired()).isTrue();
     }
@@ -96,8 +97,8 @@ class LoanLimitPollingResponseTest {
     void unknownDeadline_returnsSameInstance() {
         LoanLimitPollingResponse original = base();
 
-        assertThat(original.withDeadline(InquiryStatus.IN_PROGRESS, 0L, POLL_MS)).isSameAs(original);
-        assertThat(original.withDeadline(InquiryStatus.IN_PROGRESS, -1L, POLL_MS)).isSameAs(original);
+        assertThat(original.withDeadline(InquiryStatus.IN_PROGRESS, 0L, POLL_MS, NOW)).isSameAs(original);
+        assertThat(original.withDeadline(InquiryStatus.IN_PROGRESS, -1L, POLL_MS, NOW)).isSameAs(original);
         assertThat(original.expired()).isNull();
         assertThat(original.remainingMs()).isNull();
     }
@@ -108,7 +109,7 @@ class LoanLimitPollingResponseTest {
         LoanLimitPollingResponse original = base();
 
         LoanLimitPollingResponse r = original
-                .withDeadline(InquiryStatus.IN_PROGRESS, System.currentTimeMillis() + 10_000L, POLL_MS);
+                .withDeadline(InquiryStatus.IN_PROGRESS, NOW + 10_000L, POLL_MS, NOW);
 
         assertThat(r).isNotSameAs(original);
         assertThat(r.inquiryNo()).isEqualTo("LL1");
@@ -122,7 +123,7 @@ class LoanLimitPollingResponseTest {
     @DisplayName("unchanged 응답에도 withDeadline 을 적용할 수 있다")
     void works_onUnchangedResponse() {
         LoanLimitPollingResponse r = LoanLimitPollingResponse.unchanged("LL1", 9L)
-                .withDeadline(InquiryStatus.IN_PROGRESS, System.currentTimeMillis() - 1L, POLL_MS);
+                .withDeadline(InquiryStatus.IN_PROGRESS, NOW - 1L, POLL_MS, NOW);
 
         assertThat(r.changed()).isFalse();
         assertThat(r.version()).isEqualTo(9L);

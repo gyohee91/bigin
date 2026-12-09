@@ -14,6 +14,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -194,6 +195,8 @@ public class InquiryReadModelStore {
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final PollingMetrics metrics;
+    private final Clock clock;
+
     private final boolean enabled;
     private final long ttlSec;
     private final long reconcileMs;
@@ -227,6 +230,7 @@ public class InquiryReadModelStore {
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             PollingMetrics metrics,
+            Clock clock,
             @Value("${polling.read-model.enabled:false}") boolean enabled,
             @Value("${polling.read-model.ttl-seconds:180}") long ttlSec,
             @Value("${polling.read-model.reconcile-seconds:15}") long reconcileMs,
@@ -234,6 +238,7 @@ public class InquiryReadModelStore {
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.metrics = metrics;
+        this.clock = clock;
         this.enabled = enabled;
         this.ttlSec = ttlSec;
         this.reconcileMs = reconcileMs * 1000L;
@@ -250,11 +255,11 @@ public class InquiryReadModelStore {
     }
 
     private boolean isDown() {
-        return System.currentTimeMillis() < downUntil;
+        return clock.millis() < downUntil;
     }
 
     private void markDown(Exception e) {
-        downUntil = System.currentTimeMillis() + downBackoffMs;
+        downUntil = clock.millis() + downBackoffMs;
         log.warn("[ReadModel] Redis 오류 -> {}ms 동안 DB fallback. cause={}", downBackoffMs, e.toString());
     }
 
@@ -281,7 +286,7 @@ public class InquiryReadModelStore {
                     dto.loReqtNo(), score, stage(dto.status()), objectMapper.writeValueAsString(dto)
             ));
         }
-        return new WriteCommand(seed, ttlSec, System.currentTimeMillis(), total, status, deadlineAtMs, writeItems);
+        return new WriteCommand(seed, ttlSec, clock.millis(), total, status, deadlineAtMs, writeItems);
     }
 
     /**
@@ -346,7 +351,7 @@ public class InquiryReadModelStore {
             String clientVer    = clientVersion == null ? "" : String.valueOf(clientVersion);
             String offset       = String.valueOf((long) page * size);
             String limit        = String.valueOf(size);
-            String now          = String.valueOf(System.currentTimeMillis());
+            String now          = String.valueOf(clock.millis());
             String reconcile    = String.valueOf(reconcileMs);
 
             List<?> redisList;

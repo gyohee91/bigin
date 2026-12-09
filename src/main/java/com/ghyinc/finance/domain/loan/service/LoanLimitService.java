@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 
 /**
@@ -75,6 +76,8 @@ public class LoanLimitService {
     private final LoanLimitInquiryCreator inquiryCreator;
     private final InquiryPollingProperties pollingProperties;
 
+    private final Clock clock;
+
     /**
      * 비교대출 한도조회 요청을 처리한다.
      *
@@ -106,7 +109,7 @@ public class LoanLimitService {
      * @throws NoAvailablePartnerException 조회 가능 금융사 없음, 입력값 검증 실패
      */
     public LoanLimitInquiryResponse requestCompareLoan(LoanLimitRequest request) {
-        String dedupKey = LoanLimitInquiry.dedupKeyOf(request.userId(), request.loanType(), LocalDate.now());
+        String dedupKey = LoanLimitInquiry.dedupKeyOf(request.userId(), request.loanType(), LocalDate.now(clock));
         if (loanLimitInquiryRepository.existsByDedupKey(dedupKey)) {
             throw new DuplicateInquiryException();
         }
@@ -151,7 +154,8 @@ public class LoanLimitService {
 
         return LoanLimitPollingResponse.from(inquiry, productResults)
                 .withDeadline(inquiry.getStatus(),
-                        pollingProperties.deadlineAtEpochMs(inquiry.getCreatedAt()),
-                        pollingProperties.pollInterval().toMillis());
+                        pollingProperties.deadlineAtEpochMs(inquiry.getCreatedAt(), clock),
+                        pollingProperties.pollInterval().toMillis(),
+                        clock.millis());
     }
 }

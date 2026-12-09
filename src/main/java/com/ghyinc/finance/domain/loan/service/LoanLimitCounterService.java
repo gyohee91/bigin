@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
 /**
@@ -38,6 +39,7 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class LoanLimitCounterService {
     private final LoanLimitProductResultRepository loanLimitProductResultRepository;
+    private final Clock clock;
 
     /**
      * 콜백 수신 카운트를 별도의 짧은 트랜잭션으로 증가시킨다.
@@ -46,6 +48,6 @@ public class LoanLimitCounterService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int incrementSuccessCount(String loReqtNo, String productCode) {
-        return loanLimitProductResultRepository.incrementSuccessProductCount(loReqtNo, productCode, LocalDateTime.now());
+        return loanLimitProductResultRepository.incrementSuccessProductCount(loReqtNo, productCode, LocalDateTime.now(clock));
     }
 }

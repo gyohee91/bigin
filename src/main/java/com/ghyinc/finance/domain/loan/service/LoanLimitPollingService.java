@@ -16,6 +16,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,6 +35,7 @@ public class LoanLimitPollingService {
 
     private final StaleInquiryRepair staleInquiryRepair;
     private final InquiryPollingProperties pollingProperties;
+    private final Clock clock;
 
     private record Polled(LoanLimitPollingResponse response, Path path) {}
 
@@ -145,7 +147,7 @@ public class LoanLimitPollingService {
 
     private LoanLimitPollingResponse decorate(LoanLimitPollingResponse response, String status, long deadlineAtMs) {
         return response.withDeadline(InquiryStatus.parseOrNull(status), deadlineAtMs,
-                pollingProperties.pollInterval().toMillis());
+                pollingProperties.pollInterval().toMillis(), clock.millis());
     }
 
     private PollingView.Found repairIfStale(

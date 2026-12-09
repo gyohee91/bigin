@@ -37,7 +37,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -55,6 +58,7 @@ import static org.mockito.Mockito.times;
 class LoanLimitInquiryPersistenceServiceTest {
 
     private static final String DEDUP_KEY = "1:PERSONAL_CREDIT:20260101";
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
 
     private LoanLimitInquiryPersistenceService persistenceService;
 
@@ -86,7 +90,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     void setUp() {
         persistenceService = new LoanLimitInquiryPersistenceService(
                 loanLimitInquiryRepository, productService, outboxEventWriter, auditLogWriter,
-                partnerSlaMetrics, generator, properties, applicationEventPublisher
+                partnerSlaMetrics, generator, properties, applicationEventPublisher, CLOCK
         );
     }
 
