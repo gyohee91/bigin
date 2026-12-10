@@ -50,6 +50,9 @@ public class OutboxEvent extends BaseTimeEntity {
     @Comment("발행 실패 횟수")
     private int failCount;
 
+    @Comment("발행 시점의 trace 복원용 W3C traceparent")
+    private String traceparent;
+
     /**
      * Kafka 발행 성공
      */

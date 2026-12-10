@@ -19,14 +19,18 @@ import com.ghyinc.finance.global.event.LoanLimitCompletedEvent;
 import com.ghyinc.finance.global.exception.ExternalApiFailException;
 import com.ghyinc.finance.global.metrics.PartnerSlaMetrics;
 import com.ghyinc.finance.global.outbox.service.OutboxEventWriter;
+import com.ghyinc.finance.global.tracing.TraceLinkStore;
+import com.ghyinc.finance.global.tracing.TraceSupport;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.opentelemetry.api.OpenTelemetry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -64,6 +68,12 @@ class LoanLimitSenderServiceTest {
 
     @Mock
     private LoanLimitInquiryPersistenceService persistenceService;
+
+    @Spy
+    private TraceSupport traceSupport = new TraceSupport(OpenTelemetry.noop());
+
+    @Mock
+    private TraceLinkStore traceLinkStore;
 
     @Mock
     private LoReqtNoGenerator generator;
@@ -114,7 +124,8 @@ class LoanLimitSenderServiceTest {
         );
 
         loanLimitSenderService = new LoanLimitSenderService(
-                adaptorFactory, setUpPersistenceService, executor, partnerOrTimeouts, meterRegistry
+                adaptorFactory, setUpPersistenceService, traceSupport, traceLinkStore,
+                executor, partnerOrTimeouts, meterRegistry
         );
     }
 
@@ -309,12 +320,12 @@ class LoanLimitSenderServiceTest {
             throw new RejectedExecutionException("queue full");
         };
         LoanLimitSenderService sender = new LoanLimitSenderService(
-                adaptorFactory, persistenceService, rejecting,
-                Map.of(code, Duration.ofSeconds(1)), registry
+                adaptorFactory, persistenceService, traceSupport, traceLinkStore,
+                rejecting, Map.of(code, Duration.ofSeconds(1)), registry
         );
         given(adaptorFactory.getAdaptor(code)).willReturn(mock(LoanLimitAdaptor.class));
         given(persistenceService.preSave(eq(1L), anyList(), any()))
-                .willReturn(new PreparedFanout(1L, Map.of(code, List.of())));
+                .willReturn(new PreparedFanout(1L, "LR_AAA", Map.of(code, List.of())));
 
         sender.inquiry(1L, List.of(code), LoanLimitAdaptorRequest.builder().build());
 

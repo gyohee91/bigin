@@ -13,6 +13,9 @@ import com.ghyinc.finance.domain.loan.readmodel.InquiryReadModelEvent;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.global.event.PartnerCallbackAuditEvent;
 import com.ghyinc.finance.global.exception.NoAvailablePartnerException;
+import com.ghyinc.finance.global.tracing.TraceLinkStore;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.trace.Span;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.InvalidRequestException;
@@ -61,7 +64,10 @@ public class LoanLimitResultService {
     private final LoanLimitProductResultRepository loanLimitProductResultRepository;
     private final LoanLimitCounterService loanLimitCounterService;
     private final AuditLogWriter auditLogWriter;
+    private final TraceSupport traceSupport;
+    private final TraceLinkStore traceLinkStore;
     private final ApplicationEventPublisher applicationEventPublisher;
+
     private final Clock clock;
 
     /**
@@ -123,10 +129,18 @@ public class LoanLimitResultService {
                             return;
                         }
 
-                        // 콜백 수신 카운트 증가: 별도 REQUIRES_NEW 트랜잭션으로 분리 실행하여
-                        // UPDATE 직후 즉시 커밋·row lock 해제 (프록시 경유 필수 - self-invocation 금지)
-                        loanLimitCounterService.incrementSuccessCount(item.getLoReqtNo(), item.getProductCode());
-                        productResult.updateResult(item.getResultCode(), item.getAmount(), item.getInterestRate());
+                        String inquiryNo = productResult.getLoanLimitInquiry().getInquiryNo();  // @EntityGraph로 이미 로딩됨
+                        Span span = traceSupport.startLinked("partner.callback", traceLinkStore.find(inquiryNo, partnerCode));
+                        span.setAttribute("partner.code", partnerCode.name());
+                        span.setAttribute("inquiry.no", inquiryNo);
+                        span.setAttribute("callback.result_code", item.getResultCode().name());
+
+                        traceSupport.inSpan(span, () -> {
+                            // 콜백 수신 카운트 증가: 별도 REQUIRES_NEW 트랜잭션으로 분리 실행하여
+                            // UPDATE 직후 즉시 커밋·row lock 해제 (프록시 경유 필수 - self-invocation 금지)
+                            loanLimitCounterService.incrementSuccessCount(item.getLoReqtNo(), item.getProductCode());
+                            productResult.updateResult(item.getResultCode(), item.getAmount(), item.getInterestRate());
+                        });
 
                         // read model 반영 대상 수집 (updateResult 이후 상태 = SUCCESS)
                         var inquiry = productResult.getLoanLimitInquiry();

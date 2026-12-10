@@ -8,12 +8,15 @@ import com.ghyinc.finance.global.outbox.entity.OutboxEvent;
 import com.ghyinc.finance.global.outbox.entity.OutboxStatus;
 import com.ghyinc.finance.global.outbox.event.OutboxCreatedEvent;
 import com.ghyinc.finance.global.outbox.repository.OutboxEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.OpenTelemetry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -38,6 +41,9 @@ class OutboxEventWriterTest {
 
     @Mock
     private ObjectMapper objectMapper;
+
+    @Spy
+    private TraceSupport traceSupport = new TraceSupport(OpenTelemetry.noop());
 
     private record TestPayload(String value) {}
 

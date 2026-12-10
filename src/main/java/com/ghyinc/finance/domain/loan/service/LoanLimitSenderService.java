@@ -7,10 +7,15 @@ import com.ghyinc.finance.domain.loan.dto.PreparedFanout;
 import com.ghyinc.finance.domain.loan.dto.RequestProduct;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.factory.LoanLimitAdaptorFactory;
+import com.ghyinc.finance.global.tracing.TraceLinkStore;
+import com.ghyinc.finance.global.tracing.TraceSupport;
 import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Scope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -56,6 +61,8 @@ import java.time.Duration;
 public class LoanLimitSenderService {
     private final LoanLimitAdaptorFactory adaptorFactory;
     private final LoanLimitInquiryPersistenceService persistenceService;
+    private final TraceSupport traceSupport;
+    private final TraceLinkStore traceLinkStore;
 
     private final Executor partnerApiExecutor;
     private final Map<PartnerCode, Duration> partnerOrTimeouts;
@@ -82,7 +89,14 @@ public class LoanLimitSenderService {
      * @param partnerCodes      한도조회 대상 금융사 목록
      * @param adaptorRequest    금융사 전송용 공통 요청 DTO
      */
-    public void inquiry(
+    public void inquiry(long id, List<PartnerCode> partnerCodes, LoanLimitAdaptorRequest adaptorRequest) {
+        Span span = traceSupport.startChild("loan-limit.fanout");
+        span.setAttribute("inquiry.id", id);
+        span.setAttribute("partner.count", partnerCodes.size());
+        traceSupport.inSpan(span, () -> this.doInquiry(id, partnerCodes, adaptorRequest));
+    }
+
+    public void doInquiry(
             long id,
             List<PartnerCode> partnerCodes,
             LoanLimitAdaptorRequest adaptorRequest
@@ -112,7 +126,7 @@ public class LoanLimitSenderService {
                         LoanLimitAdaptor adaptor = adaptorFactory.getAdaptor(partnerCode);
                         try {
                             return CompletableFuture
-                                    .supplyAsync(() -> adaptor.inquireLimit(partnerCode, adaptorRequests), partnerApiExecutor)
+                                    .supplyAsync(() -> this.inquireWithSpan(prepared.inquiryNo(), partnerCode, adaptor, adaptorRequests), partnerApiExecutor)
                                     // orTimeout은 future만 TimeoutException으로 완료시킬 뿐, 이미 실행 중인 HTTP 호출은
                                     // 취소하지 않는다. 해당 partnerApiExecutor 스레드는 호출 자체의 readTimeout까지 점유된다.
                                     .orTimeout(partnerOrTimeouts.get(partnerCode).toMillis(), TimeUnit.MILLISECONDS)
@@ -177,5 +191,38 @@ public class LoanLimitSenderService {
             log.error("한도조회 처리 중 오류. id={}", prepared.inquiryId(), e);
             persistenceService.markFailed(prepared.inquiryId());
         }
+    }
+
+    private LoanLimitAdaptorResponse inquireWithSpan(String inquiryNo, PartnerCode partnerCode,
+                                                     LoanLimitAdaptor adaptor, LoanLimitAdaptorRequest request) {
+        Span span = traceSupport.startChild("partner.inquire");
+        span.setAttribute("partner.code", partnerCode.name());
+        span.setAttribute("partner.connection", partnerCode.getConnectionType().name());
+        span.setAttribute("loan.type", String.valueOf(request.loanType()));
+        span.setAttribute("inquiry.no", inquiryNo);
+        try (Scope ignored = span.makeCurrent()) {
+            // 호출 "전에" 저장: 금융사가 응답을 콜백으로 먼저 보내는 경쟁 상황 대비
+            traceLinkStore.save(inquiryNo, partnerCode, traceSupport.traceparentOf(span));
+
+            LoanLimitAdaptorResponse response = adaptor.inquireLimit(partnerCode, request);
+            span.setAttribute("partner.success", response.success());
+            span.setAttribute("partner.res_time_ms", response.resTimeMs());
+            if (!response.success())    span.setAttribute("partner.fail_reason", String.valueOf(response.failReason()));
+            return response;
+        } catch (RuntimeException e) {
+            span.setAttribute("partner.outcome", classify(e));
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR);
+            throw e;
+        } finally {
+            span.end();
+        }
+    }
+
+    private static String classify(Throwable e) {
+        if (e instanceof CallNotPermittedException) return "CB_OPEN";
+        if (e instanceof RequestNotPermitted)   return "RATE_LIMIT_EXCEEDED";
+        if (e instanceof BulkheadFullException) return "BULKHEAD_FULL";
+        return "ERROR";
     }
 }

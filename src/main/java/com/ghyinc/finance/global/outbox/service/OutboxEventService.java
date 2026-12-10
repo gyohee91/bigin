@@ -3,6 +3,8 @@ package com.ghyinc.finance.global.outbox.service;
 import com.ghyinc.finance.global.outbox.entity.OutboxEvent;
 import com.ghyinc.finance.global.outbox.event.OutboxCreatedEvent;
 import com.ghyinc.finance.global.outbox.repository.OutboxEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.trace.Span;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -31,6 +33,7 @@ import static com.ghyinc.finance.global.common.LoggingConstants.REQUEST_ID_KEY;
 @RequiredArgsConstructor
 public class OutboxEventService {
     private final OutboxEventRepository outboxEventRepository;
+    private final TraceSupport traceSupport;
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
     /**
@@ -79,21 +82,29 @@ public class OutboxEventService {
      * Kafka ack 대기로 묶고 Hikari 커넥션도 그동안 물게 된다.
      */
     public boolean publishToKafkaSync(OutboxEvent outboxEvent, Duration timeout) {
-        try {
-            ProducerRecord<String, Object> record = this.buildRecord(
-                    this.resolveTopic(outboxEvent.getAggregateType()),
-                    outboxEvent.getAggregateId(),
-                    outboxEvent.getPayload());
+        // 원래 요청 trace를 부모로 복원: "5분 뒤 재시도로 발행됨"이 같은 trace에 보인다
+        Span span = traceSupport.startFrom("outbox.retry-publish", outboxEvent.getTraceparent());
+        span.setAttribute("outbox.id", outboxEvent.getId());
+        span.setAttribute("outbox.fail_count", outboxEvent.getFailCount());
+        span.setAttribute("outbox.aggregate_type", outboxEvent.getAggregateType());
+        return traceSupport.inSpan(span, () -> {
+            try {
+                ProducerRecord<String, Object> record = this.buildRecord(
+                        this.resolveTopic(outboxEvent.getAggregateType()),
+                        outboxEvent.getAggregateId(),
+                        outboxEvent.getPayload());
 
-            kafkaTemplate.send(record)
-                    .get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+                kafkaTemplate.send(record)
+                        .get(timeout.toMillis(), TimeUnit.MILLISECONDS);
 
-            log.info("[{}] Outbox 배치 재시도 발행 성공", outboxEvent.getId());
-            return true;
-        } catch (Exception e) {
-            log.error("[{}] Outbox 배치 재시도 발행 실패", outboxEvent.getId(), e);
-            return false;
-        }
+                log.info("[{}] Outbox 배치 재시도 발행 성공", outboxEvent.getId());
+                return true;
+            } catch (Exception e) {
+                span.recordException(e);
+                log.error("[{}] Outbox 배치 재시도 발행 실패", outboxEvent.getId(), e);
+                return false;
+            }
+        });
     }
 
     /**

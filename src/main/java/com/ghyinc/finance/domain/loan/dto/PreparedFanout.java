@@ -15,6 +15,7 @@ import java.util.Map;
  */
 public record PreparedFanout(
         long inquiryId,
+        String inquiryNo,
         Map<PartnerCode, List<RequestProduct>> requestProductMap
 ) {
 }

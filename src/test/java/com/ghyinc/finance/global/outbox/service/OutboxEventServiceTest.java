@@ -4,6 +4,8 @@ import com.ghyinc.finance.global.outbox.entity.OutboxEvent;
 import com.ghyinc.finance.global.outbox.entity.OutboxStatus;
 import com.ghyinc.finance.global.outbox.event.OutboxCreatedEvent;
 import com.ghyinc.finance.global.outbox.repository.OutboxEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.OpenTelemetry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.InvalidRequestException;
 import org.apache.kafka.common.header.Header;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.MDC;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -45,6 +48,9 @@ class OutboxEventServiceTest {
 
     @Mock
     private KafkaTemplate<String, String> kafkaTemplate;
+
+    @Spy
+    private TraceSupport traceSupport = new TraceSupport(OpenTelemetry.noop());
 
     private OutboxEvent buildPendingOutboxEvent() {
         OutboxEvent event = OutboxEvent.builder()

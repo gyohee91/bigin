@@ -13,6 +13,9 @@ import com.ghyinc.finance.domain.loan.enums.*;
 import com.ghyinc.finance.domain.loan.readmodel.InquiryReadModelEvent;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.global.lock.RedisLockExecutor;
+import com.ghyinc.finance.global.tracing.TraceLinkStore;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.OpenTelemetry;
 import org.apache.kafka.common.errors.InvalidRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -57,6 +61,12 @@ class LoanLimitResultServiceTest {
     @Mock
     private AuditLogWriter auditLogWriter;
 
+    @Spy
+    private TraceSupport traceSupport = new TraceSupport(OpenTelemetry.noop());
+
+    @Mock
+    private TraceLinkStore traceLinkStore;
+
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
@@ -66,7 +76,8 @@ class LoanLimitResultServiceTest {
     @BeforeEach
     void setUp() {
         loanLimitResultService = new LoanLimitResultService(
-                resultAdaptorFactory, loanLimitProductResultRepository, loanLimitCounterService, auditLogWriter, applicationEventPublisher, CLOCK
+                resultAdaptorFactory, loanLimitProductResultRepository, loanLimitCounterService, auditLogWriter,
+                traceSupport, traceLinkStore, applicationEventPublisher, CLOCK
         );
     }
 

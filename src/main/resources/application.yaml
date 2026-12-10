@@ -52,6 +52,8 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    template:
+      observation-enabled: true   # producer span + traceparent 헤더 주입
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -112,6 +114,12 @@ management:
     enable:
       spring:
         security: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE:1.0}    # 로컬은 1.0, 운영은 낮춤
+  otlp:
+    tracing:
+      endpoint: ${OTLP_ENDPOINT:http://localhost:4318/v1/traces}
 
 springdoc:
   swagger-ui:

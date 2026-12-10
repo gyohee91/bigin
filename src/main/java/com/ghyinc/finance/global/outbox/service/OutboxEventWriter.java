@@ -7,6 +7,7 @@ import com.ghyinc.finance.global.outbox.entity.OutboxEvent;
 import com.ghyinc.finance.global.outbox.entity.OutboxStatus;
 import com.ghyinc.finance.global.outbox.event.OutboxCreatedEvent;
 import com.ghyinc.finance.global.outbox.repository.OutboxEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -30,6 +31,7 @@ public class OutboxEventWriter {
     private final OutboxEventRepository outboxEventRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final ObjectMapper objectMapper;
+    private final TraceSupport traceSuport;
 
     /**
      * OutboxEvent 저장하고, 트랜잭션 커밋 후 Kafka 발행을 트리거한다.
@@ -47,6 +49,7 @@ public class OutboxEventWriter {
                 .eventType(eventType)
                 .payload(this.serialize(payload))
                 .status(OutboxStatus.PENDING)
+                .traceparent(traceSuport.currentTraceparent())
                 .build();
 
         OutboxEvent savedOutboxEvent = outboxEventRepository.save(outboxEvent);

@@ -128,7 +128,7 @@ public class LoanLimitInquiryPersistenceService {
         loanLimitInquiry.initProductCount(totalProductCount);
         applicationEventPublisher.publishEvent(InquiryReadModelEvent.seed(loanLimitInquiry, properties, clock));
 
-        return new PreparedFanout(loanLimitInquiry.getId(), requestProductMap);
+        return new PreparedFanout(loanLimitInquiry.getId(), loanLimitInquiry.getInquiryNo(), requestProductMap);
     }
 
     /**
