@@ -8,7 +8,7 @@ import java.util.Objects;
  * ErrorType가 만드는 errorType 접두사. 지표 태그의 카디널리티를 이 집합으로 제한한다.
  */
 public enum ErrorCategory implements MetricTag {
-    HTTP_5XX, CB_OPEN, RETRY_EXHAUSTED, DLQ, CLIENT,
+    HTTP_5XX, CB_OPEN, RETRY_EXHAUSTED, DLQ, CLIENT, JOB_FAILED,
     OTHER;  // 알 수 없는 값을 여기로 모은다
 
     public static ErrorCategory of(String category) {

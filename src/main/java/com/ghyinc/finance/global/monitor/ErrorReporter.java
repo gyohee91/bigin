@@ -18,4 +18,7 @@ public interface ErrorReporter {
     void recordDlq(String dlqTopic, String exceptionClass, String exceptionMessage);
 
     void recordClient(String errorCode, String message, String path);
+
+    /** 배치/스케줄 작업 실패. cause는 null 일 수 있다 */
+    void recordJobFailure(String jobName, Throwable cause);
 }

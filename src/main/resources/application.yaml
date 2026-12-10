@@ -915,6 +915,7 @@ error-monitor:
     RETRY_EXHAUSTED: 20
     HTTP_5XX: 10
     CLIENT: 30
+    JOB_FAILED: 1                       # 배치/스케줄 실패는 1건이어도 즉시 알림
   alert:
     retry-delay-ms: 1000
     group-window-seconds: 10

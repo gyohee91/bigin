@@ -44,6 +44,10 @@ public record ErrorType(String value) {
         return new ErrorType("CLIENT:" + sanitize(errorCode));
     }
 
+    public static ErrorType jobFailed(String jobName) {
+        return new ErrorType("JOB_FAILED: " + sanitize(jobName));
+    }
+
     /** ':' 앞의 접두사. ':' 가 없으면 전체 */
     public String category() {
         int idx = value.indexOf(':');

@@ -75,6 +75,13 @@ public class ErrorEventRecorder implements ErrorReporter {
         this.record(this.command(ErrorType.client(errorCode), ErrorSource.CLIENT, null, path, message));
     }
 
+    @Override
+    public void recordJobFailure(String jobName, Throwable cause) {
+        String message = (cause == null) ? "job failed"
+                : cause.getClass().getSimpleName() + ": " + cause.getMessage();
+        this.record(this.command(ErrorType.jobFailed(jobName), ErrorSource.JOB, null, null, message));
+    }
+
 
     private ErrorEventCommand command(ErrorType errorType, ErrorSource source, Integer httpStatus, String path, String message) {
         return ErrorEventCommand.of(clock, errorType, source, httpStatus, path, message);
