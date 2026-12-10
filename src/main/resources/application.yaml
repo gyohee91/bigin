@@ -916,6 +916,10 @@ error-monitor:
     HTTP_5XX: 10
     CLIENT: 30
     JOB_FAILED: 1                       # 배치/스케줄 실패는 1건이어도 즉시 알림
+    BIZ_FAILED: 5                       # 비즈니스 실패 기본값 (60초 윈도우 내 건수)
+    "[BIZ_FAILED:LIMIT_INQUIRY_FAILED]": 5
+    "[BIZ_FAILED:CALLBACK_INVALID]": 5
+    # 특정 제휴사만 다르게 "[BIZ_FAILED:LIMIT_INQUIRY_FAILED.TOSSBANK]": 10
   alert:
     retry-delay-ms: 1000
     group-window-seconds: 10

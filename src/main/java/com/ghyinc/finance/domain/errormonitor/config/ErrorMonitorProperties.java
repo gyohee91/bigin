@@ -1,5 +1,6 @@
 package com.ghyinc.finance.domain.errormonitor.config;
 
+import com.ghyinc.finance.domain.errormonitor.enums.ErrorCategory;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -8,8 +9,10 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 잘못된 값이면 기동 시점에 BindValidationException으로 실패한다
@@ -41,6 +44,9 @@ public class ErrorMonitorProperties {
     private Persist persist = new Persist();
     @Valid
     private Retention retention = new Retention();
+
+    /** errormonitor가 처리할 카테고리. 나머지는 APM 등 다른 도구가 담당한다. 설정이 없으면 전부 */
+    private Set<ErrorCategory> enableCategories = EnumSet.allOf(ErrorCategory.class);
 
     @Getter
     @Setter
@@ -98,10 +104,19 @@ public class ErrorMonitorProperties {
         private int maxBatchesPerRun = 1_000;
     }
 
+    public boolean isCategoryEnabled(ErrorType errorType) {
+        return enableCategories.contains(errorType.errorCategory());
+    }
+
     public long thresholdOf(ErrorType errorType) {
-        Long exact = thresholds.get(errorType.value());
-        if (exact != null) {
-            return exact;
+        // 구체적인 것부터: 전체 값 → '.' 앞부분 → 카테고리 → 기본값
+        String key = errorType.value();
+        while (true) {
+            Long found = thresholds.get(key);
+            if (found != null)  return found;
+            int dot = key.lastIndexOf('.');
+            if (dot < 0)    break;
+            key = key.substring(0, dot);
         }
         return thresholds.getOrDefault(errorType.category(), defaultThreshold);
     }

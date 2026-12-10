@@ -6,6 +6,7 @@ import com.ghyinc.finance.domain.errormonitor.dto.ErrorEventCommand;
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorSource;
 import com.ghyinc.finance.domain.errormonitor.metrics.ErrorMonitorMetrics;
 import com.ghyinc.finance.domain.errormonitor.support.ErrorType;
+import com.ghyinc.finance.domain.loan.enums.BusinessFailureType;
 import com.ghyinc.finance.global.monitor.ErrorReporter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -82,6 +83,11 @@ public class ErrorEventRecorder implements ErrorReporter {
         this.record(this.command(ErrorType.jobFailed(jobName), ErrorSource.JOB, null, null, message));
     }
 
+    @Override
+    public void recordBusinessFailure(BusinessFailureType event, String key, String message) {
+        this.record(this.command(ErrorType.businessFailure(event, key), ErrorSource.BUSINESS, null, null, message));
+    }
+
 
     private ErrorEventCommand command(ErrorType errorType, ErrorSource source, Integer httpStatus, String path, String message) {
         return ErrorEventCommand.of(clock, errorType, source, httpStatus, path, message);
@@ -89,6 +95,8 @@ public class ErrorEventRecorder implements ErrorReporter {
 
     void record(ErrorEventCommand command) {
         if (!properties.isEnabled()) return;
+        // 다른 도구(APM)가 담당하는 카테고리는 수집하지 않는다
+        if (!properties.isCategoryEnabled(command.errorType())) return;
         metrics.received(command.source());
         try {
             errorEventExecutor.execute(() -> {

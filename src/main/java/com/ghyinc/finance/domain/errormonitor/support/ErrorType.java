@@ -1,6 +1,7 @@
 package com.ghyinc.finance.domain.errormonitor.support;
 
 import com.ghyinc.finance.domain.errormonitor.enums.ErrorCategory;
+import com.ghyinc.finance.domain.loan.enums.BusinessFailureType;
 
 import java.util.regex.Pattern;
 
@@ -46,6 +47,10 @@ public record ErrorType(String value) {
 
     public static ErrorType jobFailed(String jobName) {
         return new ErrorType("JOB_FAILED: " + sanitize(jobName));
+    }
+
+    public static ErrorType businessFailure(BusinessFailureType event, String key) {
+        return new ErrorType("BIZ_FAILED:" + event.name() + "." + sanitize(key));
     }
 
     /** ':' 앞의 접두사. ':' 가 없으면 전체 */
