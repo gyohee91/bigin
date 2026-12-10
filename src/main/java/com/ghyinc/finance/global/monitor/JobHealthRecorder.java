@@ -38,4 +38,13 @@ public class JobHealthRecorder {
                 .register(registry);
         return value;
     }
+
+    /**
+     * 기동 시점에 게이지를 미리 만들고 값을 기동 시각으로 둔다. 한 번도 성공하지 못 한 작업도
+     * "기동 후 N시간 동안 성공 없음" 으로 경보에 잡히게 하기 위해서다. 이미 성공 기록이 있으면 유지한다.
+     */
+    public void initialize(String jobName) {
+        lastSuccess.computeIfAbsent(jobName, this::register)
+                .compareAndSet(0L, clock.instant().getEpochSecond());
+    }
 }

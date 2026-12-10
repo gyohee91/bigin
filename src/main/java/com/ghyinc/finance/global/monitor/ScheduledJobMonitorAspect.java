@@ -7,7 +7,6 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.util.ClassUtils;
 
 /**
  * 모든 @Scheduled 메서드를 감싸 실패는 에러 모니터링으로, 성공은 마지막 성공 게이지로 보낸다.
@@ -26,8 +25,7 @@ public class ScheduledJobMonitorAspect {
 
     @Around("@annotation(org.springframework.scheduling.annotation.Scheduled)")
     public Object monitor(ProceedingJoinPoint joinPoint) throws Throwable {
-        String jobName = ClassUtils.getUserClass(joinPoint.getTarget()).getSimpleName()
-                + "." + joinPoint.getSignature().getName();
+        String jobName = ScheduledJobNames.of(joinPoint.getTarget(), joinPoint.getSignature().getName());
 
         try {
             Object result = joinPoint.proceed();
