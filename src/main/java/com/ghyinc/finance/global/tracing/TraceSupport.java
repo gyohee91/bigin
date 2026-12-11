@@ -8,25 +8,27 @@ import io.opentelemetry.context.Scope;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapPropagator;
 import io.opentelemetry.context.propagation.TextMapSetter;
+import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
+@Component
 public class TraceSupport {
     private static final TextMapPropagator W3C = W3CTraceContextPropagator.getInstance();
-    private static final TextMapSetter<Map<String, String>> SETTER = (c, key, value) -> c.put(key, value);
+    private static final TextMapSetter<Map<String, String>> SETTER = (carrier, key, value) -> carrier.put(key, value);
     private static final TextMapGetter<Map<String, String>> GETTER = new TextMapGetter<>() {
         @Override
-        public Iterable<String> keys(Map<String, String> c) {
-            return c.keySet();
+        public Iterable<String> keys(Map<String, String> carrier) {
+            return carrier.keySet();
         }
 
         @Nullable
         @Override
-        public String get(@Nullable Map<String, String> c, String key) {
-            return c == null ? null : c.get(key);
+        public String get(@Nullable Map<String, String> carrier, String key) {
+            return carrier == null ? null : carrier.get(key);
         }
     };
 

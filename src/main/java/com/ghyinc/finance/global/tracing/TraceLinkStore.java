@@ -7,7 +7,7 @@ import org.redisson.api.RedissonClient;
 import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Component;
 
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 
 @Slf4j
 @Component
@@ -15,13 +15,13 @@ import java.util.concurrent.TimeUnit;
 public class TraceLinkStore {
     private final RedissonClient redissonClient;
 
-    private static final long TTL_SEC = 3600;
+    private static final Duration TTL = Duration.ofHours(1);
 
     public void save(String inquiryNo, PartnerCode partnerCode, String traceparent) {
         if (traceparent == null)    return;
         try {
             redissonClient.<String>getBucket(key(inquiryNo, partnerCode), StringCodec.INSTANCE)
-                    .set(traceparent, TTL_SEC, TimeUnit.SECONDS);
+                    .set(traceparent, TTL);
         } catch (RuntimeException e) {
             log.debug("trace link 저장 실패(무시). inquiryNo={}", inquiryNo, e);   // 관측용이라 best-effort
         }
