@@ -205,6 +205,12 @@ jacocoTestCoverageVerification {
 tasks.named('test') {
 	outputs.dir snippetsDir
 	useJUnitPlatform()
+
+    testLogging {
+        events "failed"
+        exceptionFormat = 'full'    // Cause by 체인 전체와 메시지를 CI 로그에 출력
+        showStackTraces = true
+    }
 }
 
 tasks.named('asciidoctor') {
