@@ -7,6 +7,8 @@ import com.ghyinc.finance.global.exception.KafkaMessageDeserializationException;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqEvent;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqStatus;
 import com.ghyinc.finance.global.kafka.dlq.repository.DlqEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.trace.Span;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -33,6 +35,7 @@ import org.springframework.stereotype.Component;
 public class NotificationEventConsumer {
     private final NotificationSenderService notificationSenderService;
     private final DlqEventRepository dlqEventRepository;
+    private final TraceSupport traceSupport;
 
     private final ObjectMapper objectMapper;
 
@@ -50,9 +53,19 @@ public class NotificationEventConsumer {
             groupId = "notification-send-group"
     )
     public void consume(String payload, ConsumerRecord<String, String> record) {
+        Span span = traceSupport.startFrom("notification.send.consume",
+                traceSupport.traceparentFrom(record.headers()));
+        span.setAttribute("messaging.destination.name", record.topic());
+        span.setAttribute("messaging.kafka.partition", record.partition());
+        span.setAttribute("messaging.kafka.offset", record.offset());
 
+        traceSupport.inSpan(span, () -> this.handle(payload, record));
+    }
+
+    private void handle(String payload, ConsumerRecord<String, String> record) {
         try {
             NotificationEvent event = objectMapper.readValue(payload, NotificationEvent.class);
+            Span.current().setAttribute("notification.id", String.valueOf(event.getId()));
             log.info("[Consumer] 메시지 수신 - id: {}, partition={}, offset={}",
                     event.getId(), record.partition(), record.offset());
 

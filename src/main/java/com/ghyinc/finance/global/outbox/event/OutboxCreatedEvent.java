@@ -16,5 +16,6 @@ public record OutboxCreatedEvent(
         Long id,
         String aggregateType,
         String aggregateId,
-        String payload
+        String payload,
+        String traceparent
 ) {}

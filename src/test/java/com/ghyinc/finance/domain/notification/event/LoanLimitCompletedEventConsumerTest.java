@@ -13,6 +13,15 @@ import com.ghyinc.finance.global.exception.KafkaMessageDeserializationException;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqEvent;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqStatus;
 import com.ghyinc.finance.global.kafka.dlq.repository.DlqEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,7 +29,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -31,6 +44,8 @@ import static org.mockito.BDDMockito.then;
 
 @ExtendWith(MockitoExtension.class)
 class LoanLimitCompletedEventConsumerTest {
+    private static final String PARENT_TP = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
     @InjectMocks
     private LoanLimitCompletedEventConsumer loanLimitCompletedEventConsumer;
 
@@ -42,6 +57,9 @@ class LoanLimitCompletedEventConsumerTest {
 
     @Mock
     private ObjectMapper objectMapper;
+
+    @Spy
+    private TraceSupport traceSupport = new TraceSupport(OpenTelemetry.noop());
 
     private LoanLimitCompletedEvent buildEvent(InquiryStatus status) {
         return LoanLimitCompletedEvent.builder()
@@ -159,5 +177,37 @@ class LoanLimitCompletedEventConsumerTest {
         assertThatCode(() -> loanLimitCompletedEventConsumer.handleDlt(
                 "{}", this.buildRecord("{}"), "java.lang.RuntimeException", "DB 연결 실패"
         )).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("consume - 헤더 traceparent를 부모로 span을 만들고, 알림 생성은 그 span 안에서 실행된다")
+    void consume_restoresParent_andRunsInsideSpan() throws Exception {
+        InMemorySpanExporter exporter = InMemorySpanExporter.create();
+        SdkTracerProvider provider = SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build();
+        TraceSupport support = new TraceSupport(OpenTelemetrySdk.builder().setTracerProvider(provider).build());
+        LoanLimitCompletedEventConsumer consumer = new LoanLimitCompletedEventConsumer(
+                notificationService, dlqEventRepository, support, objectMapper);
+
+        String payload = "{}";
+        given(objectMapper.readValue(payload, LoanLimitCompletedEvent.class))
+                .willReturn(this.buildEvent(InquiryStatus.SUCCESS));
+        AtomicReference<String> spanIdDuringCall = new AtomicReference<>();
+        given(notificationService.sendNotification(any())).willAnswer(i -> {
+            spanIdDuringCall.set(Span.current().getSpanContext().getSpanId());
+            return null;
+        });
+
+        ConsumerRecord<String, String> record = this.buildRecord(payload);
+        record.headers().add("traceparent", PARENT_TP.getBytes(StandardCharsets.UTF_8));
+        consumer.consume(payload, record);
+
+        SpanData span = exporter.getFinishedSpanItems().get(0);
+        assertThat(span.getName()).isEqualTo("loan-limit-completed.consume");
+        assertThat(span.getTraceId()).isEqualTo("0af7651916cd43dd8448eb211c80319c");
+        assertThat(span.getParentSpanId()).isEqualTo("b7ad6b7169203331");
+        assertThat(span.getAttributes().get(AttributeKey.stringKey("inquiry.no")))
+                .isEqualTo("LL20260410A3F2C891");
+        assertThat(spanIdDuringCall.get()).isEqualTo(span.getSpanId());
     }
 }

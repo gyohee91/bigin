@@ -8,6 +8,8 @@ import com.ghyinc.finance.global.exception.KafkaMessageDeserializationException;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqEvent;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqStatus;
 import com.ghyinc.finance.global.kafka.dlq.repository.DlqEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.OpenTelemetry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +41,9 @@ class NotificationEventConsumerTest {
 
     @Mock
     private ObjectMapper objectMapper;
+
+    @Spy
+    private TraceSupport traceSupport = new TraceSupport(OpenTelemetry.noop());
 
     private ConsumerRecord<String, String> buildRecord(String payload) {
         return new ConsumerRecord<>("notification.send", 0, 0L, "1", payload);

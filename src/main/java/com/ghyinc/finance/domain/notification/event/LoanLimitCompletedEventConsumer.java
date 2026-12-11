@@ -12,6 +12,8 @@ import com.ghyinc.finance.global.exception.KafkaMessageDeserializationException;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqEvent;
 import com.ghyinc.finance.global.kafka.dlq.entity.DlqStatus;
 import com.ghyinc.finance.global.kafka.dlq.repository.DlqEventRepository;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.trace.Span;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -32,6 +34,7 @@ import org.springframework.stereotype.Service;
 public class LoanLimitCompletedEventConsumer {
     private final NotificationService notificationService;
     private final DlqEventRepository dlqEventRepository;
+    private final TraceSupport traceSupport;
 
     private final ObjectMapper objectMapper;
 
@@ -50,9 +53,19 @@ public class LoanLimitCompletedEventConsumer {
             groupId = "loan-limit-completed-group"
     )
     public void consume(String payload, ConsumerRecord<String, String> record) {
+        Span span = traceSupport.startFrom("loan-limit-completed.consume", traceSupport.traceparentFrom(record.headers()));
+        span.setAttribute("messaging.destination.name", record.topic());   // 재시도 토픽이면 토픽명이 달라 구분됨
+        span.setAttribute("messaging.kafka.partition", record.partition());
+        span.setAttribute("messaging.kafka.offset", record.offset());
 
+        // 예외(역직렬화 실패 등)는 inSpan에 기록하고 그대로 다시 던진다 -> 기존 재시도/DLT 동작 유지
+        traceSupport.inSpan(span, () -> this.handle(payload, record));
+    }
+
+    private void handle(String payload, ConsumerRecord<String, String> record) {
         try {
             LoanLimitCompletedEvent event = objectMapper.readValue(payload, LoanLimitCompletedEvent.class);
+            Span.current().setAttribute("inquiry.no", event.getInquiryNo());    // Jaeger에서 inquiry.no로 검색 가능
             log.info("[Consumer] 한도조회 완료 이벤트 수신. inquiryNo={}, partition={}, offset={}",
                     event.getInquiryNo(), record.partition(), record.offset());
 

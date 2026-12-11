@@ -1,5 +1,6 @@
 package com.ghyinc.finance.global.config;
 
+import io.grpc.Context;
 import io.micrometer.context.ContextSnapshotFactory;
 import org.slf4j.MDC;
 import org.springframework.core.task.TaskDecorator;
@@ -18,7 +19,7 @@ public class MdcTaskDecorator implements TaskDecorator {
         // 호출 스레드의 MDC 스냅샷 복사
         Map<String, String> parentMdcContext = MDC.getCopyOfContextMap();
         // 호출 스레드의 Observation(=현재 span)을 스냅샷으로 캡처 → 작업 스레드에서 복원
-        Runnable traced = SNAPSHOTS.captureAll().wrap(runnable);
+        Runnable traced = Context.current().wrap(SNAPSHOTS.captureAll().wrap(runnable));
         return () -> {
             try {
                 // 작업 Thread에 MDC 복원

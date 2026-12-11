@@ -5,6 +5,9 @@ import com.ghyinc.finance.domain.notification.entity.Notification;
 import com.ghyinc.finance.domain.notification.repository.NotificationRepository;
 import com.ghyinc.finance.domain.notification.sender.NotificationSender;
 import com.ghyinc.finance.domain.notification.sender.NotificationSenderFactory;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.StatusCode;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +19,7 @@ import org.springframework.stereotype.Service;
 public class NotificationSenderService {
     private final NotificationSenderFactory notificationSenderFactory;
     private final NotificationRepository notificationRepository;
+    private final TraceSupport traceSupport;
 
     @Transactional
     public void sendAndUpdateResult(Long notificationId) {
@@ -44,6 +48,17 @@ public class NotificationSenderService {
     public ExternalApiResponse call(Notification notification) {
         NotificationSender sender = notificationSenderFactory.getSender(notification.getChannelType());
 
-        return sender.send(notification);
+        Span span = traceSupport.startChild("notification.send");
+        span.setAttribute("notification.id", String.valueOf(notification.getId()));
+        span.setAttribute("notification.channel", String.valueOf(notification.getChannelType()));
+
+        return traceSupport.inSpan(span, () -> {
+            ExternalApiResponse response = sender.send(notification);
+            span.setAttribute("notification.success", response.isSuccess());
+            span.setAttribute("notification.result_code", String.valueOf(response.getResultCode()));
+            if (!response.isSuccess())
+                span.setStatus(StatusCode.ERROR);
+            return response;
+        });
     }
 }

@@ -8,9 +8,12 @@ import io.opentelemetry.context.Scope;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapPropagator;
 import io.opentelemetry.context.propagation.TextMapSetter;
+import org.apache.kafka.common.header.Header;
+import org.apache.kafka.common.header.Headers;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -47,6 +50,15 @@ public class TraceSupport {
 
     public String traceparentOf(Span span) {
         return toTraceparent(Context.current().with(span));
+    }
+
+    /**
+     * Kafka 레코드 헤더에서 traceparent 추출. 없으면 null
+     */
+    public String traceparentFrom(Headers headers) {
+        if (headers == null)    return null;
+        Header header = headers.lastHeader("traceparent");
+        return header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
     }
 
     private String toTraceparent(Context context) {

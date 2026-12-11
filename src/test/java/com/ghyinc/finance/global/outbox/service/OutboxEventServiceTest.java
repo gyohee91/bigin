@@ -78,7 +78,7 @@ class OutboxEventServiceTest {
 
         // when
         outboxEventService.publishAfterCommit(new OutboxCreatedEvent(
-                1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{\"inquiryNo\":\"LL20260410A3F2C891\"}"));
+                1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{\"inquiryNo\":\"LL20260410A3F2C891\"}", null));
 
         // then
         ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
@@ -99,7 +99,7 @@ class OutboxEventServiceTest {
                     .willReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
 
             // when
-            outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}");
+            outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}", null);
 
             // then
             ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
@@ -121,7 +121,7 @@ class OutboxEventServiceTest {
                 .willReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
 
         // when
-        outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}");
+        outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}", null);
 
         // then
         ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
@@ -138,7 +138,7 @@ class OutboxEventServiceTest {
         given(kafkaTemplate.send(any(ProducerRecord.class))).willReturn(future);
 
         // when
-        outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}");
+        outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}", null);
 
         // then
         then(outboxEventRepository).should().markAsPublished(eq(1L), any(LocalDateTime.class));
@@ -157,7 +157,7 @@ class OutboxEventServiceTest {
                 .willReturn(failureFuture);     // whenComplete의 ex로 전달
 
         // when
-        outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}");
+        outboxEventService.publishToKafka(1L, "LoanLimitInquiry", "LL20260410A3F2C891", "{}", null);
 
         // then - 상태를 바꾸지 않으므로 PENDING 유지 (배치가 재시도)
         then(outboxEventRepository).should(never()).markAsPublished(any(), any());
@@ -171,7 +171,7 @@ class OutboxEventServiceTest {
                 .willReturn(mock(CompletableFuture.class));
 
         // when
-        outboxEventService.publishToKafka(1L, "Notification", "1", "{}");
+        outboxEventService.publishToKafka(1L, "Notification", "1", "{}", null);
 
         // then
         ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
@@ -183,7 +183,7 @@ class OutboxEventServiceTest {
     @DisplayName("알 수 없는 aggregateType → InvalidRequestException")
     void publishToKafka_unknownAggregateType_throwsException() {
         // when & then
-        assertThatThrownBy(() -> outboxEventService.publishToKafka(1L, "Unknown", "1", "{}"))
+        assertThatThrownBy(() -> outboxEventService.publishToKafka(1L, "Unknown", "1", "{}", null))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessage("알 수 없는 aggregateType: Unknown");
     }

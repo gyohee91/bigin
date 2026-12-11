@@ -5,9 +5,12 @@ import com.ghyinc.finance.global.outbox.event.OutboxCreatedEvent;
 import com.ghyinc.finance.global.outbox.repository.OutboxEventRepository;
 import com.ghyinc.finance.global.tracing.TraceSupport;
 import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Scope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.errors.InvalidRequestException;
 import org.slf4j.MDC;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -44,20 +47,44 @@ public class OutboxEventService {
     public void publishAfterCommit(OutboxCreatedEvent event) {
         // 이벤트가 발행에 필요한 값을 모두 들고 있으므로 방금 저장한 행을 다시 조회(findById)하지 않는다.
         // 별도 트랜잭션(REQUIRES_NEW)도 열지 않는다 - 발행 완료 UPDATE는 repository 메서드가 자기 트랜잭션으로 수행한다.
-        this.publishToKafka(event.id(), event.aggregateType(), event.aggregateId(), event.payload());
+        this.publishToKafka(event.id(), event.aggregateType(), event.aggregateId(), event.payload(), event.traceparent());
     }
 
-    public void publishToKafka(Long outboxId, String aggregateType, String aggregateId, String payload) {
-        ProducerRecord<String, Object> record = this.buildRecord(
-                this.resolveTopic(aggregateType), aggregateId, payload);
+    public void publishToKafka(Long outboxId, String aggregateType, String aggregateId, String payload, String traceparent) {
+        // 저장해둔 traceparent를 부모로 복원 (없으면 새 root span)
+        Span span = traceSupport.startFrom("outbox.publish", traceparent);
+        span.setAttribute("outbox.id", outboxId);
+        span.setAttribute("outbox.aggregate_type", aggregateType);
 
+        // send()는 비동기라 try-with-resources로 scope만 잠깐 열고, span 종료는 콜백에서 한다.
+        // (inSpan을 쓰면 send() 호출 직후 span이 끝나서 실제 발행 시간이 측정되지 않는다)
+        try(Scope ignored = span.makeCurrent()) {
+            // 알 수 없는 aggregateType은 기존처럼 예외를 그대로 전파
+            ProducerRecord<String, Object> record = this.buildRecord(
+                    this.resolveTopic(aggregateType), aggregateId, payload);
+            span.setAttribute("messaging.destination.name", record.topic());
+            this.send(record, outboxId, span);
+        } catch (InvalidRequestException e) {
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR);
+            span.end();
+            throw e;
+        }
+    }
+
+    private void send(ProducerRecord<String, Object> record, Long outboxId, Span span) {
         try {
             kafkaTemplate.send(record)
                     .whenComplete((result, ex) -> {
-                        if(ex != null) {
-                            log.error("Kafka 발행 실패", ex);
-                            // 실패 시 PENDING 유지. 배치가 재시도
-                        } else {
+                        try {
+                            if(ex != null) {
+                                log.error("Kafka 발행 실패", ex);
+                                span.recordException(ex);
+                                span.setStatus(StatusCode.ERROR);
+                                // 실패 시 PENDING 유지. 배치가 재시도
+                                return;
+                            }
+
                             // 성공 시 PUBLISHED UPDATE (엔티티 로드/merge 없이 id 기준 UPDATE 1건)
                             try {
                                 outboxEventRepository.markAsPublished(outboxId, LocalDateTime.now());
@@ -65,13 +92,22 @@ public class OutboxEventService {
                                 // 상태 반영 실패 시 PENDING 으로 남아 배치가 재발행한다(at-least-once)
                                 log.error("Outbox PUBLISHED 반영 실패. outboxId={}", outboxId, updateEx);
                             }
-                            log.info("Kafka 발행 성공. partition={}",
-                                    result.getRecordMetadata().partition());
+                            RecordMetadata metadata = result.getRecordMetadata();
+                            if (metadata != null) {
+                                span.setAttribute("messaging.kafka.partition", metadata.partition());
+                                log.info("Kafka 발행 성공. partition={}",
+                                        result.getRecordMetadata().partition());
+                            }
+                        } finally {
+                            span.end();     // 콜백 안에서 어떤 예외가 나도 span은
                         }
                     });
         } catch (Exception e) {
             // send() 자체 실패 (브로커 연결 불가 등)
             log.error("Kafka send() 실패. outboxId={}", outboxId, e);
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR);
+            span.end();
             // PENDING 유지 -> 배치 재시도
         }
     }
@@ -101,6 +137,7 @@ public class OutboxEventService {
                 return true;
             } catch (Exception e) {
                 span.recordException(e);
+                span.setStatus(StatusCode.ERROR);
                 log.error("[{}] Outbox 배치 재시도 발행 실패", outboxEvent.getId(), e);
                 return false;
             }
@@ -133,6 +170,12 @@ public class OutboxEventService {
         String requestId = MDC.get(REQUEST_ID_KEY);
         if (requestId != null) {
             record.headers().add(REQUEST_ID_KEY, requestId.getBytes(StandardCharsets.UTF_8));
+        }
+
+        // customer가 이어받을 수 있도록 현재의 span의 traceparent를 헤더에 싣는다
+        String currentTraceparent = traceSupport.currentTraceparent();
+        if (currentTraceparent != null) {
+            record.headers().add("traceparent", currentTraceparent.getBytes(StandardCharsets.UTF_8));
         }
         return record;
     }

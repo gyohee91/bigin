@@ -60,7 +60,9 @@ public class OutboxEventWriter {
                         savedOutboxEvent.getId(),
                         savedOutboxEvent.getAggregateType(),
                         savedOutboxEvent.getAggregateId(),
-                        savedOutboxEvent.getPayload()));
+                        savedOutboxEvent.getPayload(),
+                        savedOutboxEvent.getTraceparent()
+                ));
 
         return savedOutboxEvent;
     }

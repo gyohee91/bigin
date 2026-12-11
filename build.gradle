@@ -27,6 +27,10 @@ configurations {
 	}
 }
 
+configurations.configureEach {
+    exclude group: 'io.swagger.core.v3', module: 'swagger-annotations'
+}
+
 repositories {
 	mavenCentral()
     maven {
@@ -81,7 +85,7 @@ dependencies {
     implementation 'org.redisson:redisson-spring-boot-starter:3.27.2'
 
     // Swagger (SpringDoc OpenAPI)
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.7.0'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.16'
 
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-registry-prometheus'

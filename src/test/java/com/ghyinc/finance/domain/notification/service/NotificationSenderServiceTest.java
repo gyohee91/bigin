@@ -8,11 +8,21 @@ import com.ghyinc.finance.domain.notification.enums.SendType;
 import com.ghyinc.finance.domain.notification.repository.NotificationRepository;
 import com.ghyinc.finance.domain.notification.sender.NotificationSender;
 import com.ghyinc.finance.domain.notification.sender.NotificationSenderFactory;
+import com.ghyinc.finance.global.tracing.TraceSupport;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.NoSuchElementException;
@@ -36,6 +46,9 @@ class NotificationSenderServiceTest {
 
     @Mock
     private NotificationRepository notificationRepository;
+
+    @Spy
+    private TraceSupport traceSupport = new TraceSupport(OpenTelemetry.noop());
 
     private Notification buildNotification() {
         return Notification.builder()
@@ -114,5 +127,29 @@ class NotificationSenderServiceTest {
         when(notificationSender.send(notification)).thenReturn(expected);
 
         assertThat(notificationSenderService.call(notification)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("call - 실패 응답이면 notification.send span을 ERROR로 남긴다")
+    void call_failureResponse_marksSpanError() {
+        InMemorySpanExporter exporter = InMemorySpanExporter.create();
+        SdkTracerProvider provider = SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build();
+        NotificationSenderService service = new NotificationSenderService(
+                notificationSenderFactory, notificationRepository,
+                new TraceSupport(OpenTelemetrySdk.builder().setTracerProvider(provider).build()));
+
+        Notification notification = this.buildNotification();
+        given(notificationSenderFactory.getSender(ChannelType.SMS)).willReturn(notificationSender);
+        given(notificationSender.send(notification))
+                .willReturn(ExternalApiResponse.fail("PARTNER_ERROR", "외부 API 실패"));
+
+        service.call(notification);
+
+        SpanData span = exporter.getFinishedSpanItems().get(0);
+        assertThat(span.getName()).isEqualTo("notification.send");
+        assertThat(span.getAttributes().get(AttributeKey.stringKey("notification.channel"))).isEqualTo("SMS");
+        assertThat(span.getAttributes().get(AttributeKey.booleanKey("notification.success"))).isFalse();
+        assertThat(span.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR);
     }
 }
