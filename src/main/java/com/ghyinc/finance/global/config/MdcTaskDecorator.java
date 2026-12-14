@@ -1,7 +1,7 @@
 package com.ghyinc.finance.global.config;
 
-import io.grpc.Context;
 import io.micrometer.context.ContextSnapshotFactory;
+import io.opentelemetry.context.Context;
 import org.slf4j.MDC;
 import org.springframework.core.task.TaskDecorator;
 

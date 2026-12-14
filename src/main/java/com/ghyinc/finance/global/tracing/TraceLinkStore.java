@@ -29,8 +29,9 @@ public class TraceLinkStore {
 
     public String find(String inquiryNo, PartnerCode partnerCode) {
         try {
-            return redissonClient.<String>getBucket(key(inquiryNo, partnerCode)).get();
+            return redissonClient.<String>getBucket(key(inquiryNo, partnerCode), StringCodec.INSTANCE).get();
         } catch (RuntimeException e) {
+            log.debug("trace link 조회 실패(무시). inquiryNo={}", inquiryNo, e);
             return null;
         }
     }

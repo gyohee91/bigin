@@ -11,7 +11,7 @@
                 2026-02-27 14:30:00 INFO  [ntainer#0-0-C-1] [a1b2c3d4-...] NotificationEventConsumer : 메시지 수신
                                                                              ↑ 같은 requestId로 HTTP → Kafka 추적 가능
             -->
-            <pattern>%d{yyyy-MM-dd HH:mm:ss} %-5level [%thread] [%X{requestId}] %logger{36} : %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss} %-5level [%thread] [%X{requestId}] [%X{inquiryNo}] %logger{36} : %msg%n</pattern>
         </encoder>
     </appender>
     <!--
@@ -38,6 +38,7 @@
         </rollingPolicy>
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
             <includeMdcKeyName>requestId</includeMdcKeyName>
+            <includeMdcKeyName>inquiryNo</includeMdcKeyName>ㄴ
         </encoder>
     </appender>
     <root level="INFO">

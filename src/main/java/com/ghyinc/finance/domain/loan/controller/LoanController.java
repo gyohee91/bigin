@@ -83,7 +83,7 @@ public class LoanController {
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             examples = @ExampleObject(value = "{" +
-                                    "   \"preScrResultList\": [" +
+                                    "   \"loanApplyResults\": [" +
                                     "       {" +
                                     "           \"loReqtNo\": \"LR20260311A3F2C891\"," +
                                     "           \"productCode\": \"KA_PERSONAL_001\"," +

@@ -19,6 +19,7 @@ import io.opentelemetry.api.trace.Span;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.InvalidRequestException;
+import org.slf4j.MDC;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
+
+import static com.ghyinc.finance.global.common.LoggingConstants.INQUIRY_NO_KEY;
 
 /**
  * 한도결과 콜백 수신 서비스
@@ -115,54 +118,57 @@ public class LoanLimitResultService {
                         var productResult = loanLimitProductResultRepository.findByLoReqtNoAndProductCode(item.getLoReqtNo(), item.getProductCode())
                                 .orElseThrow(() -> new InvalidRequestException("존재하지 않는 식별번호&상품코드. loReqtNo: " + item.getLoReqtNo() + ", productCode: " + item.getProductCode()));
 
-                        // SEND_SUCCESS 상태가 아닌 경우 처리 불가 상태로 간주하고 skip한다.
-                        // 중복 수신(SUCCESS) 또는 전송 실패/타임아웃된 건은 결과를 덮어쓰지 않는다
-                        if(productResult.getStatus() != PartnerInquiryStatus.SEND_SUCCESS) {
-                            log.warn("[{}] 처리 불가 상태의 결과 수신. loReqtNo={}, status={}",
-                                    partnerCode, item.getLoReqtNo(), productResult.getStatus());
+                        String inquiryNo = productResult.getLoanLimitInquiry().getInquiryNo();  // @EntityGraph로 이미 로딩됨
 
-                            if(productResult.getStatus() == PartnerInquiryStatus.SUCCESS) {
-                                log.warn("[{}] 중복 수신. loReqtNo={}",
-                                        partnerCode, item.getLoReqtNo());
+                        // 아이템 처리 구간 동안만 MDC 유지. 한 요청에 여러 inquiryNo가 섞여도 try 종료 시 제거된다
+                        try(MDC.MDCCloseable ignored = MDC.putCloseable(INQUIRY_NO_KEY, inquiryNo)) {
+
+                            // SEND_SUCCESS 상태가 아닌 경우 처리 불가 상태로 간주하고 skip한다.
+                            // 중복 수신(SUCCESS) 또는 전송 실패/타임아웃된 건은 결과를 덮어쓰지 않는다
+                            if(productResult.getStatus() != PartnerInquiryStatus.SEND_SUCCESS) {
+                                log.warn("[{}] 처리 불가 상태의 결과 수신. loReqtNo={}, status={}",
+                                        partnerCode, item.getLoReqtNo(), productResult.getStatus());
+
+                                if(productResult.getStatus() == PartnerInquiryStatus.SUCCESS) {
+                                    log.warn("[{}] 중복 수신. loReqtNo={}",
+                                            partnerCode, item.getLoReqtNo());
+                                }
+                                return;
                             }
 
-                            return;
+                            Span span = traceSupport.startLinked("partner.callback", traceLinkStore.find(inquiryNo, partnerCode));
+                            span.setAttribute("partner.code", partnerCode.name());
+                            span.setAttribute("inquiry.no", inquiryNo);
+                            span.setAttribute("callback.result_code", item.getResultCode().name());
+
+                            traceSupport.inSpan(span, () -> {
+                                // 콜백 수신 카운트 증가: 별도 REQUIRES_NEW 트랜잭션으로 분리 실행하여
+                                // UPDATE 직후 즉시 커밋·row lock 해제 (프록시 경유 필수 - self-invocation 금지)
+                                loanLimitCounterService.incrementSuccessCount(item.getLoReqtNo(), item.getProductCode());
+                                productResult.updateResult(item.getResultCode(), item.getAmount(), item.getInterestRate());
+                            });
+
+                            // read model 반영 대상 수집 (updateResult 이후 상태 = SUCCESS)
+                            var inquiry = productResult.getLoanLimitInquiry();
+                            if (inquiry != null && inquiry.getInquiryNo() != null) {
+                                updated.computeIfAbsent(inquiry.getInquiryNo(), k -> new ArrayList<>())
+                                        .add(InquiryReadModelEvent.toDto(productResult));
+                            }
+
+                            // Callback 정상 처리 시
+                            auditLogWriter.write(
+                                    "PARTNER_CALLBACK",
+                                    item.getLoReqtNo(),
+                                    PartnerCallbackAuditEvent.builder()
+                                            .loReqtNo(item.getLoReqtNo())
+                                            .partnerCode(partnerCode)
+                                            .productCode(item.getProductCode())
+                                            .processed(true)
+                                            .resultCode(item.getResultCode())
+                                            .occurredAt(LocalDateTime.now(clock))
+                                            .build()
+                            );
                         }
-
-                        String inquiryNo = productResult.getLoanLimitInquiry().getInquiryNo();  // @EntityGraph로 이미 로딩됨
-                        Span span = traceSupport.startLinked("partner.callback", traceLinkStore.find(inquiryNo, partnerCode));
-                        span.setAttribute("partner.code", partnerCode.name());
-                        span.setAttribute("inquiry.no", inquiryNo);
-                        span.setAttribute("callback.result_code", item.getResultCode().name());
-
-                        traceSupport.inSpan(span, () -> {
-                            // 콜백 수신 카운트 증가: 별도 REQUIRES_NEW 트랜잭션으로 분리 실행하여
-                            // UPDATE 직후 즉시 커밋·row lock 해제 (프록시 경유 필수 - self-invocation 금지)
-                            loanLimitCounterService.incrementSuccessCount(item.getLoReqtNo(), item.getProductCode());
-                            productResult.updateResult(item.getResultCode(), item.getAmount(), item.getInterestRate());
-                        });
-
-                        // read model 반영 대상 수집 (updateResult 이후 상태 = SUCCESS)
-                        var inquiry = productResult.getLoanLimitInquiry();
-                        if (inquiry != null && inquiry.getInquiryNo() != null) {
-                            updated.computeIfAbsent(inquiry.getInquiryNo(), k -> new ArrayList<>())
-                                    .add(InquiryReadModelEvent.toDto(productResult));
-                        }
-
-                        // Callback 정상 처리 시
-                        auditLogWriter.write(
-                                "PARTNER_CALLBACK",
-                                item.getLoReqtNo(),
-                                PartnerCallbackAuditEvent.builder()
-                                        .loReqtNo(item.getLoReqtNo())
-                                        .partnerCode(partnerCode)
-                                        .productCode(item.getProductCode())
-                                        .processed(true)
-                                        .resultCode(item.getResultCode())
-                                        .occurredAt(LocalDateTime.now(clock))
-                                        .build()
-                        );
-
                     });
 
             return adaptor.buildResponse(true, "한도결과 API 정상 처리");
