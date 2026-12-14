@@ -53,7 +53,7 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     template:
-      observation-enabled: true   # producer span + traceparent 헤더 주입
+      observation-enabled: false   # producer span + traceparent 헤더 주입
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer

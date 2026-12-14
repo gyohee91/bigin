@@ -132,7 +132,7 @@ public class KafkaConfig {
         factory.setConsumerFactory(consumerFactory);
         factory.setCommonErrorHandler(errorHandler);
         factory.setRecordInterceptor(mdcRecordInterceptor);
-        factory.getContainerProperties().setObservationEnabled(true);
+        factory.getContainerProperties().setObservationEnabled(false);
 
         factory.getContainerProperties().setConsumerRebalanceListener(new ConsumerRebalanceListener() {
             @Override
@@ -164,7 +164,7 @@ public class KafkaConfig {
         factory.setConsumerFactory(consumerFactory);
         factory.setCommonErrorHandler(dlqErrorHandler);
         factory.setRecordInterceptor(mdcRecordInterceptor);
-        factory.getContainerProperties().setObservationEnabled(true);
+        factory.getContainerProperties().setObservationEnabled(false);
         return factory;
     }
 
@@ -181,7 +181,7 @@ public class KafkaConfig {
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
         factory.setRecordInterceptor(mdcRecordInterceptor);
-        factory.getContainerProperties().setObservationEnabled(true);
+        factory.getContainerProperties().setObservationEnabled(false);
         return factory;
     }
 
@@ -200,7 +200,7 @@ public class KafkaConfig {
         factory.setConsumerFactory(consumerFactory);
         factory.setCommonErrorHandler(errorHandler);
         factory.setBatchListener(true);
-        factory.getContainerProperties().setObservationEnabled(true);
+        factory.getContainerProperties().setObservationEnabled(false);
         return factory;
     }
 }
