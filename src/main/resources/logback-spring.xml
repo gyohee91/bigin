@@ -38,7 +38,7 @@
         </rollingPolicy>
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
             <includeMdcKeyName>requestId</includeMdcKeyName>
-            <includeMdcKeyName>inquiryNo</includeMdcKeyName>ㄴ
+            <includeMdcKeyName>inquiryNo</includeMdcKeyName>
         </encoder>
     </appender>
     <root level="INFO">

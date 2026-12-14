@@ -121,7 +121,7 @@ public class LoanLimitResultService {
                         String inquiryNo = productResult.getLoanLimitInquiry().getInquiryNo();  // @EntityGraph로 이미 로딩됨
 
                         // 아이템 처리 구간 동안만 MDC 유지. 한 요청에 여러 inquiryNo가 섞여도 try 종료 시 제거된다
-                        try(MDC.MDCCloseable ignored = MDC.putCloseable(INQUIRY_NO_KEY, inquiryNo)) {
+                        try (MDC.MDCCloseable ignored = MDC.putCloseable(INQUIRY_NO_KEY, inquiryNo)) {
 
                             // SEND_SUCCESS 상태가 아닌 경우 처리 불가 상태로 간주하고 skip한다.
                             // 중복 수신(SUCCESS) 또는 전송 실패/타임아웃된 건은 결과를 덮어쓰지 않는다

@@ -18,6 +18,7 @@ import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.context.Scope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -27,6 +28,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.time.Duration;
+
+import static com.ghyinc.finance.global.common.LoggingConstants.INQUIRY_NO_KEY;
 
 /**
  * 한도조회 비동기 전송 서비스
@@ -110,6 +113,15 @@ public class LoanLimitSenderService {
             return;
         }
 
+        // inquiryNo는 preSave 이후에야 알 수 있다. 이후 구간(팬아웃, 결과반영, Outbox INSERT)에 적용한다.
+        // partnerApiExecutor 스레드에는 MdcTaskDecorator가 제출 시점의 MDC를 복사해 준다
+        try (MDC.MDCCloseable ignored = MDC.putCloseable(INQUIRY_NO_KEY, prepared.inquiryNo())) {
+            Span.current().setAttribute("inquiry.no", prepared.inquiryId());    // fanout span에도 inquiry.no 검색 가능
+            this.fanoutAndApply(prepared, partnerCodes, adaptorRequest);
+        }
+    }
+
+    private void fanoutAndApply(PreparedFanout prepared, List<PartnerCode> partnerCodes, LoanLimitAdaptorRequest adaptorRequest) {
         List<LoanLimitAdaptorResponse> adaptorResponses;
         try {
             Map<PartnerCode, List<RequestProduct>> requestProductMap = prepared.requestProductMap();
@@ -180,7 +192,7 @@ public class LoanLimitSenderService {
                     .map(CompletableFuture::join)
                     .toList();
         } catch (Exception e) {
-            log.error("한도조회 파트너 전송 중 오류. id={}", id, e);
+            log.error("한도조회 파트너 전송 중 오류. id={}", prepared.inquiryNo(), e);
             persistenceService.markFailed(prepared.inquiryId());
             return;
         }

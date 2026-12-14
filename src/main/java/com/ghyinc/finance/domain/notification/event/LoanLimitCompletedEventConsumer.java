@@ -28,6 +28,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Service;
 
+import static com.ghyinc.finance.global.common.LoggingConstants.INQUIRY_NO_KEY;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -57,6 +59,8 @@ public class LoanLimitCompletedEventConsumer {
         span.setAttribute("messaging.destination.name", record.topic());   // 재시도 토픽이면 토픽명이 달라 구분됨
         span.setAttribute("messaging.kafka.partition", record.partition());
         span.setAttribute("messaging.kafka.offset", record.offset());
+        String inquiryNo = MDC.get(INQUIRY_NO_KEY);
+        if (inquiryNo != null)  span.setAttribute("inquiry.no", inquiryNo);
 
         // 예외(역직렬화 실패 등)는 inSpan에 기록하고 그대로 다시 던진다 -> 기존 재시도/DLT 동작 유지
         traceSupport.inSpan(span, () -> this.handle(payload, record));

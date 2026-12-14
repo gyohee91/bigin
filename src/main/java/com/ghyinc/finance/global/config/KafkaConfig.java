@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.UUID;
 
+import static com.ghyinc.finance.global.common.LoggingConstants.INQUIRY_NO_KEY;
 import static com.ghyinc.finance.global.common.LoggingConstants.REQUEST_ID_KEY;
 
 /**
@@ -97,6 +98,11 @@ public class KafkaConfig {
                         ? new String(header.value(), StandardCharsets.UTF_8)
                         : UUID.randomUUID().toString();
                 MDC.put(REQUEST_ID_KEY, requestId);
+
+                Header inquiryHeader = record.headers().lastHeader(INQUIRY_NO_KEY);
+                if (inquiryHeader != null) {
+                    MDC.put(INQUIRY_NO_KEY, new String(inquiryHeader.value(), StandardCharsets.UTF_8));
+                }
                 return record;
             }
 
