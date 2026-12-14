@@ -23,6 +23,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
+import static com.ghyinc.finance.global.common.LoggingConstants.INQUIRY_NO_KEY;
+
 /**
  * Kafka Consumer
  * <p>
@@ -58,6 +60,8 @@ public class NotificationEventConsumer {
         span.setAttribute("messaging.destination.name", record.topic());
         span.setAttribute("messaging.kafka.partition", record.partition());
         span.setAttribute("messaging.kafka.offset", record.offset());
+        String inquiryNo = MDC.get(INQUIRY_NO_KEY);
+        if (inquiryNo != null)  span.setAttribute("inquiry.no", inquiryNo);
 
         traceSupport.inSpan(span, () -> this.handle(payload, record));
     }

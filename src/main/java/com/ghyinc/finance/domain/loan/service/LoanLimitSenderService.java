@@ -116,7 +116,7 @@ public class LoanLimitSenderService {
         // inquiryNo는 preSave 이후에야 알 수 있다. 이후 구간(팬아웃, 결과반영, Outbox INSERT)에 적용한다.
         // partnerApiExecutor 스레드에는 MdcTaskDecorator가 제출 시점의 MDC를 복사해 준다
         try (MDC.MDCCloseable ignored = MDC.putCloseable(INQUIRY_NO_KEY, prepared.inquiryNo())) {
-            Span.current().setAttribute("inquiry.no", prepared.inquiryId());    // fanout span에도 inquiry.no 검색 가능
+            Span.current().setAttribute("inquiry.no", prepared.inquiryNo());    // fanout span에도 inquiry.no 검색 가능
             this.fanoutAndApply(prepared, partnerCodes, adaptorRequest);
         }
     }

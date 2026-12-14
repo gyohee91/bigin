@@ -114,6 +114,9 @@ management:
     enable:
       spring:
         security: false
+      tasks:
+        scheduled:
+          execution: false                  # @Scheduled 작업의 observation(= span) 비활성화
   tracing:
     sampling:
       probability: ${TRACING_SAMPLE:1.0}    # 로컬은 1.0, 운영은 낮춤
