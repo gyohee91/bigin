@@ -86,7 +86,10 @@ public class OutboxEventService {
             kafkaTemplate.send(record)
                     .whenComplete((result, ex) -> {
                         // 콜백은 kafka producer I/O 스레드에서 실행되어 MDC가 없으므로 다시 건다
-                        try (MDC.MDCCloseable ignoredMdc = this.mdcOf(inquiryNo)) {
+                        try (
+                                MDC.MDCCloseable ignoredMdc = this.mdcOf(inquiryNo);
+                                Scope ignoredScope = span.makeCurrent()
+                        ) {
                             try {
                                 if(ex != null) {
                                     log.error("Kafka 발행 실패", ex);
