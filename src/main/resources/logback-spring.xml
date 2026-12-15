@@ -44,6 +44,7 @@
             <includeMdcKeyName>spanId</includeMdcKeyName>
         </encoder>
     </appender>
+    <logger name="org.hibernate.engine.internal.StatisticalLoggingSessionEventListener" level="WARN"/>
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
         <appender-ref ref="FILE"/>

@@ -32,7 +32,7 @@ spring:
       hibernate:
         format_sql: false
         dialect: org.hibernate.dialect.H2Dialect
-        generate_statistics: true
+        generate_statistics: false
         jdbc:
           batch_size: 500       # Notification/Outbox bulk insert 최적화
         order_inserts: true
