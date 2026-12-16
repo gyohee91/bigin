@@ -1,6 +1,6 @@
 package com.ghyinc.finance.global.filter;
 
-import com.ghyinc.finance.global.config.RateLimiterProperties;
+import com.ghyinc.finance.global.config.RateLimitProperties;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bucket;
@@ -37,8 +37,8 @@ import java.util.function.Supplier;
 public class UserRateLimitFilter extends OncePerRequestFilter {
     private final RedissonBasedProxyManager<String> bucket4jProxyManager;
     private final MeterRegistry meterRegistry;
-    private final RateLimiterProperties properties;
-    private final RateLimiterResponseWriter responseWriter;
+    private final RateLimitProperties properties;
+    private final RateLimitResponseWriter responseWriter;
 
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
@@ -50,7 +50,7 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        Optional<RateLimiterProperties.Rule> rule = findRule(request.getRequestURI());
+        Optional<RateLimitProperties.Rule> rule = findRule(request.getRequestURI());
 
         if (rule.isEmpty() || !isAuthenticatedUser(authentication)) {
             filterChain.doFilter(request, response);
@@ -68,7 +68,7 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private Optional<RateLimiterProperties.Rule> findRule(String uri) {
+    private Optional<RateLimitProperties.Rule> findRule(String uri) {
         return properties.user().stream()
                 .filter(rule -> pathMatcher.match(rule.pathPattern(), uri))
                 .findFirst();
@@ -76,11 +76,11 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
 
     private boolean isAuthenticatedUser(Authentication authentication) {
         return authentication != null
-                ? authentication.isAuthenticated()
-                : !(authentication instanceof AnonymousAuthenticationToken);
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
     }
 
-    private ConsumptionProbe tryConsume(String key, RateLimiterProperties.Rule rule) {
+    private ConsumptionProbe tryConsume(String key, RateLimitProperties.Rule rule) {
         Supplier<BucketConfiguration> config = () -> BucketConfiguration.builder()
                 .addLimit(limit -> limit.capacity(rule.capacity()).refillGreedy(rule.capacity(), rule.refillPeriod()))
                 .build();
@@ -94,7 +94,7 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    private ConsumptionProbe fallback(String key, RateLimiterProperties.Rule rule, String reason) {
+    private ConsumptionProbe fallback(String key, RateLimitProperties.Rule rule, String reason) {
         meterRegistry.counter("inbound.ratelimiter.fallback", "reason", reason).increment();
         return localBuckets.get(key, k -> Bucket.builder()
                         .addLimit(limit -> limit.capacity(rule.capacity()).refillGreedy(rule.capacity(), rule.refillPeriod()))

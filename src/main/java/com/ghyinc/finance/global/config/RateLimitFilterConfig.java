@@ -8,13 +8,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-public class RateLimiterFilterConfig {
+public class RateLimitFilterConfig {
     /**
      * Spring Security 체인(기본 - 100) 앞에서 실행: 인증·Redis 호출 전에 걸러낸다
      */
     @Bean
     public FilterRegistrationBean<IpRateLimitFilter> ipRateLimitFilterRegistration(IpRateLimitFilter filter) {
-        FilterRegistrationBean<IpRateLimitFilter> registration = new FilterRegistrationBean<>();
+        FilterRegistrationBean<IpRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER - 10);
         return registration;
     }
@@ -24,7 +24,7 @@ public class RateLimiterFilterConfig {
      */
     @Bean
     public FilterRegistrationBean<UserRateLimitFilter> userRateLimiterRegistration(UserRateLimitFilter filter) {
-        FilterRegistrationBean<UserRateLimitFilter> registration = new FilterRegistrationBean<>();
+        FilterRegistrationBean<UserRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
     }

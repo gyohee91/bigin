@@ -6,8 +6,8 @@ import java.time.Duration;
 import java.util.List;
 
 @ConfigurationProperties(prefix = "app.rate-limit")
-public record RateLimiterProperties(Ip ip, List<Rule> user) {
-    public RateLimiterProperties {
+public record RateLimitProperties(Ip ip, List<Rule> user) {
+    public RateLimitProperties {
         // 값이 없으면 현재 운영 값(초당 20건)과 같은 기본값을 쓴다. 측정 전 임시값
         if (ip == null) ip = new Ip(true, "/api/**", 20, Duration.ofSeconds(1));
         user = user == null ? List.of() : List.copyOf(user);

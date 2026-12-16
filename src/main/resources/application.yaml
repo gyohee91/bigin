@@ -86,8 +86,8 @@ spring:
 server:
   port: 8080
   shutdown: graceful
+  forward-headers-strategy: native
   tomcat:
-    forward-headers-strategy: native
     remoteip:
       remote-ip-header: X-Forwarded-For
       # internal-proxies 기본값은 사설망 대역(10/8, 172.16/12, 192.168/16)이다.
@@ -199,16 +199,6 @@ resilience4j:
         automatic-transition-from-open-to-half-open-enabled: true
         record-exceptions:
           - java.lang.RuntimeException
-      inboundRateLimiterRedis:
-        sliding-window-type: COUNT_BASED
-        sliding-window-size: 10
-        minimum-number-of-calls: 5
-        failure-rate-threshold: 50
-        wait-duration-in-open-state: 10s    # 회복 확인 주기. 측정 근거 없는 임시값
-        permitted-number-of-calls-in-half-open-state: 3
-        automatic-transition-from-open-to-half-open-enabled: true
-        record-exceptions:
-          - java.lang.RuntimeException      # Bucket4j가 Redisson 예외를 감쌀 수 있어 상위 타입으로 지정
       KAKAO_BANK:
         base-config: loan-default
       TOSS_BANK:
@@ -989,7 +979,7 @@ app:
       capacity: 20      # 임시값(현재 운영 값). 부하 테스트로 확정
       refill-period: 1s
     user:
-      name: compare-loan
-      pathPattern: /api/loan/request-compare-loan
-      capacity: 5       # 임시값. 근거 없는 값이므로 측정 후 교체
-      refill-period: 10s
+      - name: compare-loan
+        pathPattern: /api/loan/request-compare-loan
+        capacity: 5       # 임시값. 근거 없는 값이므로 측정 후 교체
+        refill-period: 10s

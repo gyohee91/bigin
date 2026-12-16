@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
  * 두 필터가 같은 형식의 429 응답을 내리도록 공유한다
  */
 @Component
-public class RateLimiterResponseWriter {
+public class RateLimitResponseWriter {
     private static final String BODY =
             "{\"error\":\"Too Many Requests\",\"message\":\"요청이 너무 많습니다. 잠시 후 다시 시도해주세요.\"}";
 

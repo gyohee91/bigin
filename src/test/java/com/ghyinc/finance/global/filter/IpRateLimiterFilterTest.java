@@ -1,6 +1,6 @@
 package com.ghyinc.finance.global.filter;
 
-import com.ghyinc.finance.global.config.RateLimiterProperties;
+import com.ghyinc.finance.global.config.RateLimitProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.DisplayName;
@@ -20,11 +20,11 @@ class IpRateLimiterFilterTest {
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
     private IpRateLimitFilter filter(long capacity) {
-        RateLimiterProperties properties = new RateLimiterProperties(
-                new RateLimiterProperties.Ip(true, "/api/**", capacity, Duration.ofHours(1)),
+        RateLimitProperties properties = new RateLimitProperties(
+                new RateLimitProperties.Ip(true, "/api/**", capacity, Duration.ofHours(1)),
                 List.of()
         );
-        return new IpRateLimitFilter(properties, new RateLimiterResponseWriter(), meterRegistry);
+        return new IpRateLimitFilter(properties, new RateLimitResponseWriter(), meterRegistry);
     }
 
     private MockHttpServletResponse call(IpRateLimitFilter filter, String path, String remoteAddr, String xff) throws ServletException, IOException {

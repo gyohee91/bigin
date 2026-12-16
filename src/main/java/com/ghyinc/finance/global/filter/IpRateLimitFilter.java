@@ -1,6 +1,6 @@
 package com.ghyinc.finance.global.filter;
 
-import com.ghyinc.finance.global.config.RateLimiterProperties;
+import com.ghyinc.finance.global.config.RateLimitProperties;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bucket;
@@ -10,6 +10,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -21,9 +22,10 @@ import java.time.Duration;
  * 인스턴스별로 따로 세므로 실효 한도는 (설정값 x 파드 수) 이다. 정밀 제한은 UserRateLimiterFilter의 몫.
  * 클라이언트 IP는  getRemoteAddr()만 쓴다. X-Forwarded-For 해석은 서버 설정(Tomcat RemoteIpValue)이 막는다.
  */
+@Component
 public class IpRateLimitFilter extends OncePerRequestFilter {
-    private final RateLimiterProperties.Ip policy;
-    private final RateLimiterResponseWriter responseWriter;
+    private final RateLimitProperties.Ip policy;
+    private final RateLimitResponseWriter responseWriter;
     private final MeterRegistry meterRegistry;
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
@@ -33,9 +35,9 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
             .maximumSize(100_000)
             .build();
 
-    public IpRateLimitFilter(RateLimiterProperties properties,
-                               RateLimiterResponseWriter responseWriter,
-                               MeterRegistry meterRegistry) {
+    public IpRateLimitFilter(RateLimitProperties properties,
+                             RateLimitResponseWriter responseWriter,
+                             MeterRegistry meterRegistry) {
         this.policy = properties.ip();
         this.responseWriter = responseWriter;
         this.meterRegistry = meterRegistry;
