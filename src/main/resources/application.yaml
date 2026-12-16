@@ -86,6 +86,12 @@ spring:
 server:
   port: 8080
   shutdown: graceful
+  tomcat:
+    forward-headers-strategy: native
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      # internal-proxies 기본값은 사설망 대역(10/8, 172.16/12, 192.168/16)이다.
+      # 라우터가 그 안에 있으면 기본값으로 충분하고, 더 좁히려면 실제 라우터 대역을 정규식으로 지정한다.
 
 management:
   endpoints:
@@ -976,3 +982,14 @@ app:
   inquiry-polling:
     client-wait-limit: 60s
     poll-interval: 2s
+  rate-limit:
+    ip:
+      enabled: true
+      path-pattern: /api/**
+      capacity: 20      # 임시값(현재 운영 값). 부하 테스트로 확정
+      refill-period: 1s
+    user:
+      name: compare-loan
+      pathPattern: /api/loan/request-compare-loan
+      capacity: 5       # 임시값. 근거 없는 값이므로 측정 후 교체
+      refill-period: 10s
