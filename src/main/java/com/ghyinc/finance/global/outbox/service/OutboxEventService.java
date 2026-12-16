@@ -56,10 +56,10 @@ public class OutboxEventService {
         String inquiryNo = this.resolveInquiryNo(aggregateType, aggregateId);
 
         // 저장해둔 traceparent를 부모로 복원 (없으면 새 root span)
-        Span span = traceSupport.startFrom("outbox.publish", traceparent);
-        span.setAttribute("outbox.id", outboxId);
-        span.setAttribute("outbox.aggregate_type", aggregateType);
-        if (inquiryNo != null)  span.setAttribute("inquiry.no", inquiryNo);
+        Span span = traceSupport.startFrom("outbox.publish", traceparent,
+                "outbox.id", outboxId,
+                "outbox.aggregate_type", aggregateType,
+                "inquiry.no", inquiryNo);
 
         // send()는 비동기라 try-with-resources로 scope만 잠깐 열고, span 종료는 콜백에서 한다.
         // (inSpan을 쓰면 send() 호출 직후 span이 끝나서 실제 발행 시간이 측정되지 않는다)
@@ -136,11 +136,11 @@ public class OutboxEventService {
         String inquiryNo = this.resolveInquiryNo(outboxEvent.getAggregateType(), outboxEvent.getAggregateId());
 
         // 원래 요청 trace를 부모로 복원: "5분 뒤 재시도로 발행됨"이 같은 trace에 보인다
-        Span span = traceSupport.startFrom("outbox.retry-publish", outboxEvent.getTraceparent());
-        span.setAttribute("outbox.id", outboxEvent.getId());
-        span.setAttribute("outbox.fail_count", outboxEvent.getFailCount());
-        span.setAttribute("outbox.aggregate_type", outboxEvent.getAggregateType());
-        if (inquiryNo != null)  span.setAttribute("inquiry.no", inquiryNo);
+        Span span = traceSupport.startFrom("outbox.retry-publish", outboxEvent.getTraceparent(),
+                "outbox.id", outboxEvent.getId(),
+                "outbox.fail_count", outboxEvent.getFailCount(),
+                "outbox.aggregate_type", outboxEvent.getAggregateType(),
+                "inquiry.no", inquiryNo);
 
         return traceSupport.inSpan(span, () -> {
             try (MDC.MDCCloseable ignoredMdc = this.mdcOf(inquiryNo)) {

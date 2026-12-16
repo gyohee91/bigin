@@ -48,14 +48,15 @@ public class NotificationSenderService {
     public ExternalApiResponse call(Notification notification) {
         NotificationSender sender = notificationSenderFactory.getSender(notification.getChannelType());
 
-        Span span = traceSupport.startChild("notification.send");
-        span.setAttribute("notification.id", String.valueOf(notification.getId()));
-        span.setAttribute("notification.channel", String.valueOf(notification.getChannelType()));
+        Span span = traceSupport.startChild("notification.send",
+                "notification.id", String.valueOf(notification.getId()),
+                "notification.channel", String.valueOf(notification.getChannelType()));
 
         return traceSupport.inSpan(span, () -> {
             ExternalApiResponse response = sender.send(notification);
-            span.setAttribute("notification.success", response.isSuccess());
-            span.setAttribute("notification.result_code", String.valueOf(response.getResultCode()));
+            traceSupport.setAttributes(span,
+                    "notification.success", response.isSuccess(),
+                    "notification.result_code", String.valueOf(response.getResultCode()));
             if (!response.isSuccess())
                 span.setStatus(StatusCode.ERROR);
             return response;

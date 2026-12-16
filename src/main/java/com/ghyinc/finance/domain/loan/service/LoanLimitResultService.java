@@ -136,10 +136,10 @@ public class LoanLimitResultService {
                                 return;
                             }
 
-                            Span span = traceSupport.startLinked("partner.callback", traceLinkStore.find(inquiryNo, partnerCode));
-                            span.setAttribute("partner.code", partnerCode.name());
-                            span.setAttribute("inquiry.no", inquiryNo);
-                            span.setAttribute("callback.result_code", item.getResultCode().name());
+                            Span span = traceSupport.startLinked("partner.callback", traceLinkStore.find(inquiryNo, partnerCode),
+                                    "partner.code", partnerCode.name(),
+                                    "inquiry.no", inquiryNo,
+                                    "callback.result_code", item.getResultCode().name());
 
                             traceSupport.inSpan(span, () -> {
                                 // 콜백 수신 카운트 증가: 별도 REQUIRES_NEW 트랜잭션으로 분리 실행하여

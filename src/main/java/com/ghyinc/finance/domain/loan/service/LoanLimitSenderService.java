@@ -14,8 +14,6 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.opentelemetry.api.trace.Span;
-import io.opentelemetry.api.trace.StatusCode;
-import io.opentelemetry.context.Scope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
@@ -93,9 +91,9 @@ public class LoanLimitSenderService {
      * @param adaptorRequest    금융사 전송용 공통 요청 DTO
      */
     public void inquiry(long id, List<PartnerCode> partnerCodes, LoanLimitAdaptorRequest adaptorRequest) {
-        Span span = traceSupport.startChild("loan-limit.fanout");
-        span.setAttribute("inquiry.id", id);
-        span.setAttribute("partner.count", partnerCodes.size());
+        Span span = traceSupport.startChild("loan-limit.fanout",
+                "inquiry.id", id,
+                "partner.count", partnerCodes.size());
         traceSupport.inSpan(span, () -> this.doInquiry(id, partnerCodes, adaptorRequest));
     }
 
@@ -207,28 +205,29 @@ public class LoanLimitSenderService {
 
     private LoanLimitAdaptorResponse inquireWithSpan(String inquiryNo, PartnerCode partnerCode,
                                                      LoanLimitAdaptor adaptor, LoanLimitAdaptorRequest request) {
-        Span span = traceSupport.startChild("partner.inquire");
-        span.setAttribute("partner.code", partnerCode.name());
-        span.setAttribute("partner.connection", partnerCode.getConnectionType().name());
-        span.setAttribute("loan.type", String.valueOf(request.loanType()));
-        span.setAttribute("inquiry.no", inquiryNo);
-        try (Scope ignored = span.makeCurrent()) {
-            // 호출 "전에" 저장: 금융사가 응답을 콜백으로 먼저 보내는 경쟁 상황 대비
-            traceLinkStore.save(inquiryNo, partnerCode, traceSupport.traceparentOf(span));
+        Span span = traceSupport.startChild("partner.inquire",
+                "partner.code", partnerCode.name(),
+                "partner.connection", partnerCode.getConnectionType().name(),
+                "loan.type", String.valueOf(request.loanType()),
+                "inquiry.no", inquiryNo);
 
-            LoanLimitAdaptorResponse response = adaptor.inquireLimit(partnerCode, request);
-            span.setAttribute("partner.success", response.success());
-            span.setAttribute("partner.res_time_ms", response.resTimeMs());
-            if (!response.success())    span.setAttribute("partner.fail_reason", String.valueOf(response.failReason()));
-            return response;
-        } catch (RuntimeException e) {
-            span.setAttribute("partner.outcome", classify(e));
-            span.recordException(e);
-            span.setStatus(StatusCode.ERROR);
-            throw e;
-        } finally {
-            span.end();
-        }
+        // 예외 기록(recordException/ERROR)과 span.end()는 inSpan이 처리한다
+        return traceSupport.inSpan(span, () -> {
+            try {
+                // 호출 "전에" 저장: 금융사가 응답을 콜백으로 먼저 보내는 경쟁 상황 대비
+                traceLinkStore.save(inquiryNo, partnerCode, traceSupport.traceparentOf(span));
+
+                LoanLimitAdaptorResponse response = adaptor.inquireLimit(partnerCode, request);
+                traceSupport.setAttributes(span,
+                        "partner.success", response.success(),
+                        "partner.res_time_ms", response.resTimeMs(),
+                        "partner.fail_reason", response.success() ? null : String.valueOf(response.failReason()));
+                return response;
+            } catch (RuntimeException e) {
+                span.setAttribute("partner.outcome", classify(e));  // CB_OPEN / RATE_LIMIT_EXCEEDED / ...
+                throw e;
+            }
+        });
     }
 
     private static String classify(Throwable e) {
