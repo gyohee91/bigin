@@ -39,4 +39,13 @@ public enum InquiryStatus {
             return null;
         }
     }
+
+    public boolean canTransitTo(InquiryStatus next) {
+        return switch (this) {
+            case ACCEPTED -> next == PENDING || next == FAILED;
+            case PENDING -> next == IN_PROGRESS || next == FAILED;
+            case IN_PROGRESS -> next == SUCCESS || next == PARTIAL_SUCCESS || next == FAILED;
+            case SUCCESS, PARTIAL_SUCCESS, FAILED -> false;     // 종료 상태
+        };
+    }
 }

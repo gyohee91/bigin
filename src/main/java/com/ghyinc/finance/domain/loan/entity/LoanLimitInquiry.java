@@ -119,8 +119,9 @@ public class LoanLimitInquiry extends BaseTimeEntity {
      * 상태를 변경한다. FAILED 로 전이하면 {@code dedupKey} 를 비워 슬롯을 해제(당일 재조회 허용)한다.
      * SUCCESS / PARTIAL_SUCCESS 는 값을 유지하므로 하루 1회 제한이 계속 적용된다.
      */
-    public void updateInquiryStatus(InquiryStatus status) {
-        this.status = status;
+    public void updateInquiryStatus(InquiryStatus next) {
+        if (!status.canTransitTo(next)) throw new IllegalStateException("허용되지 않는 상태 전이: " + status + " → " + next);
+        this.status = next;
         if (status == InquiryStatus.FAILED) {
             this.dedupKey = null;   // 슬롯 해제: 당일 재시도 허용
         }
