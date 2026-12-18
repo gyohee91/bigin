@@ -1,7 +1,6 @@
 package com.ghyinc.finance.domain.loan.service;
 
 import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
-import com.ghyinc.finance.domain.loan.enums.InquiryStatus;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.global.common.LoReqtNoGenerator;
@@ -42,13 +41,7 @@ public class LoanLimitInquiryClaimService {
     public String claim(Long userId, LoanType loanType, String dedupKey) {
         String inquiryNo = generator.generate("LL");
         loanLimitInquiryRepository.saveAndFlush(
-                LoanLimitInquiry.builder()
-                        .inquiryNo(inquiryNo)
-                        .userId(userId)
-                        .loanType(loanType)
-                        .status(InquiryStatus.ACCEPTED)
-                        .dedupKey(dedupKey)
-                        .build()
+                LoanLimitInquiry.accept(inquiryNo, userId, loanType, dedupKey)
         );
         return inquiryNo;
     }

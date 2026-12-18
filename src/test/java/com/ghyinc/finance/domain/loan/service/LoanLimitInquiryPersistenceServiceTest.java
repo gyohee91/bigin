@@ -14,6 +14,7 @@ import com.ghyinc.finance.domain.loan.enums.JobType;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.enums.PartnerInquiryStatus;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import com.ghyinc.finance.domain.loan.readmodel.InquiryReadModelEvent;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.global.common.LoReqtNoGenerator;
@@ -95,7 +96,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     }
 
     private LoanLimitInquiry buildInquiry() {
-        return LoanLimitInquiry.builder()
+        return LoanLimitInquiryFixture.builder()
                 .id(1L)
                 .inquiryNo("INQ20260101AAA")
                 .userId(1L)
@@ -222,7 +223,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     // ─── completeInquiry (Redis 장애 시 DB 선점 경로의 완료 단계) ──────────────
 
     private LoanLimitInquiry buildAcceptedInquiry() {
-        return LoanLimitInquiry.builder()
+        return LoanLimitInquiryFixture.builder()
                 .id(10L)
                 .inquiryNo("LL_ACCEPTED")
                 .userId(1L)

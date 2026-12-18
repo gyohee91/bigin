@@ -12,6 +12,7 @@ import com.ghyinc.finance.domain.loan.enums.LoanLimitResultCode;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.enums.PartnerInquiryStatus;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.global.exception.*;
@@ -253,7 +254,7 @@ class LoanLimitServiceTest {
     @DisplayName("폴링 - 진행 중 (콜백 일부 수신) -> 현재까지 수신된 productResults 반환")
     void getInquiryResult_inProgress_returnsReceivedProductResults() {
         // given
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder()
                 .inquiryNo("LL20260410A3F2C891")
                 .userId(1L)
                 .loanType(LoanType.PERSONAL_CREDIT)
@@ -295,7 +296,7 @@ class LoanLimitServiceTest {
     @DisplayName("폴링 - 완료 (콜백 전체 수신) -> productResults 반환")
     void getInquiryResult_completed_returnsProductResults() {
         // given
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder()
                 .inquiryNo("LL20260410A3F2C891")
                 .userId(1L)
                 .loanType(LoanType.PERSONAL_CREDIT)
@@ -329,7 +330,7 @@ class LoanLimitServiceTest {
     @Test
     @DisplayName("폴링(DB 경로) - 진행 중이고 createdAt 이 방금이면 expired=false, remainingMs>0, 폴링 간격 포함")
     void getInquiryResult_inProgress_withinDeadline_notExpired() {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder()
                 .inquiryNo("LL1").userId(1L).loanType(LoanType.PERSONAL_CREDIT).build();
         ReflectionTestUtils.setField(inquiry, "status", InquiryStatus.IN_PROGRESS);
         ReflectionTestUtils.setField(inquiry, "createdAt", java.time.LocalDateTime.now(CLOCK));
@@ -349,7 +350,7 @@ class LoanLimitServiceTest {
     @Test
     @DisplayName("폴링(DB 경로) - 진행 중인데 마감이 지났으면 expired=true, remainingMs=0")
     void getInquiryResult_inProgress_pastDeadline_expired() {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder()
                 .inquiryNo("LL1").userId(1L).loanType(LoanType.PERSONAL_CREDIT).build();
         ReflectionTestUtils.setField(inquiry, "status", InquiryStatus.IN_PROGRESS);
         ReflectionTestUtils.setField(inquiry, "createdAt", java.time.LocalDateTime.now(CLOCK).minusMinutes(10));
@@ -367,7 +368,7 @@ class LoanLimitServiceTest {
     @Test
     @DisplayName("폴링(DB 경로) - 종료 상태(FAILED)는 마감이 지나도 expired=false, remainingMs=0")
     void getInquiryResult_terminal_pastDeadline_notExpired() {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder()
                 .inquiryNo("LL1").userId(1L).loanType(LoanType.PERSONAL_CREDIT).build();
         ReflectionTestUtils.setField(inquiry, "status", InquiryStatus.FAILED);
         ReflectionTestUtils.setField(inquiry, "createdAt", java.time.LocalDateTime.now().minusMinutes(10));

@@ -10,6 +10,7 @@ import com.ghyinc.finance.domain.loan.dto.ResultResponse;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitProductResult;
 import com.ghyinc.finance.domain.loan.enums.*;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import com.ghyinc.finance.domain.loan.readmodel.InquiryReadModelEvent;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.global.lock.RedisLockExecutor;
@@ -82,7 +83,7 @@ class LoanLimitResultServiceTest {
     }
 
     private LoanLimitInquiry buildInquiry() {
-        return LoanLimitInquiry.builder()
+        return LoanLimitInquiryFixture.builder()
                 .userId(1L)
                 .name("윤교희")
                 .ci("")
@@ -147,7 +148,7 @@ class LoanLimitResultServiceTest {
     }
 
     private LoanLimitInquiry buildInquiryWithNo(String inquiryNo) {
-        return LoanLimitInquiry.builder()
+        return LoanLimitInquiryFixture.builder()
                 .inquiryNo(inquiryNo)
                 .userId(1L)
                 .jobType(JobType.EMPLOYEE)

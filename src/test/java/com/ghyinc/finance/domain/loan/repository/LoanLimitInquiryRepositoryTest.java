@@ -4,6 +4,7 @@ import com.ghyinc.finance.domain.loan.dto.StaleInquiryView;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.enums.InquiryStatus;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +50,7 @@ class LoanLimitInquiryRepositoryTest {
     private TestEntityManager em;
 
     private LoanLimitInquiry build(String inquiryNo, InquiryStatus status, String dedupKey) {
-        return LoanLimitInquiry.builder()
+        return LoanLimitInquiryFixture.builder()
                 .inquiryNo(inquiryNo)
                 .userId(1L)
                 .loanType(LoanType.PERSONAL_CREDIT)

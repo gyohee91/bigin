@@ -5,6 +5,7 @@ import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitResult;
 import com.ghyinc.finance.domain.loan.entity.Partner;
 import com.ghyinc.finance.domain.loan.enums.*;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.domain.loan.repository.PartnerRepository;
@@ -47,7 +48,7 @@ class LoanLimitSummaryServiceTest {
     private static final String INQUIRY_NO = "LL20260101TEST";
 
     private LoanLimitInquiry inquiry(LoanLimitResult... partnerResults) {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder()
                 .id(INQUIRY_ID)
                 .inquiryNo(INQUIRY_NO)
                 .loanType(LoanType.PERSONAL_CREDIT)

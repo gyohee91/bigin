@@ -5,6 +5,7 @@ import com.ghyinc.finance.domain.loan.dto.LoanLimitProductResultDto;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.enums.PartnerInquiryStatus;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitProductResultRepository;
 import com.ghyinc.finance.global.exception.InquiryNotFoundException;
@@ -58,7 +59,7 @@ class InquirySnapShotLoaderTest {
     @Test
     @DisplayName("전체 목록을 unpaged로 조회해 스냅샷을 만든다")
     void load_buildsSnapshotWithUnpagedQuery() {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder().inquiryNo("LL1").build();
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder().inquiryNo("LL1").build();
         ReflectionTestUtils.setField(inquiry, "id", 1L);
         LocalDateTime createdAt = LocalDateTime.of(2026, 1, 1, 12, 0, 0);
         ReflectionTestUtils.setField(inquiry, "createdAt", createdAt);

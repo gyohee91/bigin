@@ -6,6 +6,7 @@ import com.ghyinc.finance.domain.loan.entity.LoanLimitProductResult;
 import com.ghyinc.finance.domain.loan.enums.InquiryStatus;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.enums.PartnerInquiryStatus;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -24,7 +25,7 @@ class InquiryReadModelEventTest {
     @Test
     @DisplayName("seed는 전체 상품과 total, status를 담는다")
     void seed_shouldCarryAllProductsTotalAndStatus() {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder().inquiryNo("LL1").build();
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder().inquiryNo("LL1").build();
         inquiry.addProductResult(LoanLimitProductResult.builder()
                 .loReqtNo("LR1").partnerCode(PartnerCode.TOSS_BANK).productCode("T1")
                 .status(PartnerInquiryStatus.PENDING)
@@ -49,7 +50,7 @@ class InquiryReadModelEventTest {
     @DisplayName("seed의 deadline은 createdAt + clientWaitLimit 의 epoch ms 이다")
     void seed_shouldCarryDeadlineFromCreatedAtPlusLimit() {
         LocalDateTime createdAt = LocalDateTime.of(2026, 1, 1, 12, 0, 0);
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder().inquiryNo("LL1").build();
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder().inquiryNo("LL1").build();
         ReflectionTestUtils.setField(inquiry, "createdAt", createdAt);
         inquiry.initProductCount(1);
 
@@ -62,7 +63,7 @@ class InquiryReadModelEventTest {
     @Test
     @DisplayName("seed - createdAt 이 null 이면 현재 시각 기준으로 계산한다")
     void seed_nullCreatedAt_fallsBackToNow() {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder().inquiryNo("LL1").build();
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder().inquiryNo("LL1").build();
         inquiry.initProductCount(1);
 
         InquiryReadModelEvent event = InquiryReadModelEvent.seed(inquiry, properties, CLOCK);

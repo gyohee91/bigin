@@ -54,7 +54,7 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
         ConsumptionProbe probe = buckets.get(clientIp, k -> newBucket()).tryConsumeAndReturnRemaining(1);
 
         if (!probe.isConsumed()) {
-            meterRegistry.counter("inbound.ratelimiter.rejected", "stage", "ip").increment();
+            meterRegistry.counter("inbound.ratelimiter.rejected", "stage", "ip", "rule", "-").increment();
             logger.debug("IP rate limit exceeded: " + clientIp);    // 공격 중 로그 폭주를 막기 위해 debug
             responseWriter.write(response, probe.getNanosToWaitForRefill());
             return;

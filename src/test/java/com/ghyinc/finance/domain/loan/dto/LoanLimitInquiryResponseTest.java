@@ -2,6 +2,7 @@ package com.ghyinc.finance.domain.loan.dto;
 
 import com.ghyinc.finance.domain.loan.config.InquiryPollingProperties;
 import com.ghyinc.finance.domain.loan.entity.LoanLimitInquiry;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -21,7 +22,7 @@ class LoanLimitInquiryResponseTest {
     private static final LocalDateTime NOW = LocalDateTime.now(CLOCK);
 
     private static LoanLimitInquiry inquiry(String no, LocalDateTime createdAt) {
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder().inquiryNo(no).build();
+        LoanLimitInquiry inquiry = LoanLimitInquiryFixture.builder().inquiryNo(no).build();
         ReflectionTestUtils.setField(inquiry, "createdAt", createdAt);   // @CreatedDate 는 영속화 시점에만 채워진다
         return inquiry;
     }

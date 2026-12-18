@@ -25,9 +25,7 @@ import java.util.List;
         }
 )
 @Getter
-@Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor
 public class LoanLimitInquiry extends BaseTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -72,7 +70,6 @@ public class LoanLimitInquiry extends BaseTimeEntity {
 
     @Enumerated(EnumType.STRING)
     @Comment("응답 결과")
-    @Builder.Default
     private InquiryStatus status = InquiryStatus.PENDING;
 
     @Comment("전체 상품 갯수")
@@ -82,15 +79,41 @@ public class LoanLimitInquiry extends BaseTimeEntity {
     private int successProductCount;
 
     @OneToMany(mappedBy = "loanLimitInquiry", cascade = CascadeType.ALL, orphanRemoval = true)
-    @Builder.Default
     private List<LoanLimitResult> results = new ArrayList<>();
 
     @OneToMany(mappedBy = "loanLimitInquiry", cascade = CascadeType.ALL, orphanRemoval = true)
-    @Builder.Default
     private List<LoanLimitProductResult> productResults = new ArrayList<>();
 
     @Comment("당일 중복 조회 방지 키. FAILED 시 null 로 해제")
     private String dedupKey;    // userId:loanType:yyyyMMdd. unique(null 허용). 성공 건은 유지(하루 1회), FAILED 는 null → 재조회 허용
+
+    @Builder(access = AccessLevel.PRIVATE)
+    private LoanLimitInquiry(String inquiryNo, Long userId, LoanType loanType,
+                            InquiryStatus status, String dedupKey) {
+        this.inquiryNo = inquiryNo;
+        this.userId = userId;
+        this.loanType = loanType;
+        this.status = status;
+        this.dedupKey = dedupKey;
+    }
+
+    /**
+     * DB 선점(Redis 장애 경로): 개인정보 없는 ACCEPTED 최소 행
+     */
+    public static LoanLimitInquiry accept(String inquiryNo, Long userId, LoanType loanType, String dedupKey) {
+        return builder().inquiryNo(inquiryNo).userId(userId).loanType(loanType)
+                .status(InquiryStatus.ACCEPTED).dedupKey(dedupKey).build();
+    }
+
+    /**
+     * 일반 접수: 요청 정보를 모두 채운 PENDING 행
+     */
+    public static LoanLimitInquiry receive(String inquiryNo, LoanLimitRequest request, String dedupKey) {
+        LoanLimitInquiry inquiry = builder().inquiryNo(inquiryNo).userId(request.userId())
+                .loanType(request.loanType()).status(InquiryStatus.PENDING).dedupKey(dedupKey).build();
+        inquiry.applyRequest(request);
+        return inquiry;
+    }
 
     /**
      * 상태를 변경한다. FAILED 로 전이하면 {@code dedupKey} 를 비워 슬롯을 해제(당일 재조회 허용)한다.

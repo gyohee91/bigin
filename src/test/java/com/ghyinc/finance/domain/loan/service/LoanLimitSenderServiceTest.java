@@ -12,6 +12,7 @@ import com.ghyinc.finance.domain.loan.enums.JobType;
 import com.ghyinc.finance.domain.loan.enums.LoanType;
 import com.ghyinc.finance.domain.loan.enums.PartnerCode;
 import com.ghyinc.finance.domain.loan.factory.LoanLimitAdaptorFactory;
+import com.ghyinc.finance.domain.loan.fixture.LoanLimitInquiryFixture;
 import com.ghyinc.finance.domain.loan.repository.LoanLimitInquiryRepository;
 import com.ghyinc.finance.global.common.LoReqtNoGenerator;
 import com.ghyinc.finance.domain.loan.config.InquiryPollingProperties;
@@ -130,7 +131,7 @@ class LoanLimitSenderServiceTest {
     }
 
     private LoanLimitInquiry buildInquiry() {
-        return LoanLimitInquiry.builder()
+        return LoanLimitInquiryFixture.builder()
                 .id(1L)
                 .userId(1L)
                 .name("윤교희")

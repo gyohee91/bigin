@@ -250,20 +250,9 @@ public class LoanLimitInquiryPersistenceService {
             String dedupKey
     ) {
         // LoanLimitInquiry INSERT: 조회 식별번호(inquiryNo) 채번 후 저장
-        LoanLimitInquiry inquiry = LoanLimitInquiry.builder()
-                .inquiryNo(generator.generate("LL"))
-                .userId(request.userId())
-                .name(request.name())
-                .ci(request.ci())
-                .jobType(request.jobType())
-                .jobName(request.jobName())
-                .joinDate(request.joinDate())
-                .loanType(request.loanType())
-                .carNo(request.carNo())
-                .agreePersonalCreditInfo(request.agreePersonalCreditInfo())
-                .agreePersonalCreditTime(request.agreePersonalCreditTime())
-                .dedupKey(dedupKey)
-                .build();
+        LoanLimitInquiry inquiry = LoanLimitInquiry.receive(
+                generator.generate("LL"), request, dedupKey
+        );
 
         loanLimitInquiryRepository.save(inquiry);
 
