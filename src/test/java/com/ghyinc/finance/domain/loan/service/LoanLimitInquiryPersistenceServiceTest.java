@@ -96,6 +96,15 @@ class LoanLimitInquiryPersistenceServiceTest {
     }
 
     private LoanLimitInquiry buildInquiry() {
+        return buildInquiry(InquiryStatus.PENDING);
+    }
+
+    /** applyResults 는 preSave 로 IN_PROGRESS 가 된 뒤에만 호출되므로 그 상태로 시드한다 */
+    private LoanLimitInquiry buildInProgressInquiry() {
+        return buildInquiry(InquiryStatus.IN_PROGRESS);
+    }
+
+    private LoanLimitInquiry buildInquiry(InquiryStatus status) {
         return LoanLimitInquiryFixture.builder()
                 .id(1L)
                 .inquiryNo("INQ20260101AAA")
@@ -105,12 +114,13 @@ class LoanLimitInquiryPersistenceServiceTest {
                 .jobType(JobType.EMPLOYEE)
                 .jobName("테스트회사")
                 .loanType(LoanType.PERSONAL_CREDIT)
+                .status(status)
                 .dedupKey(DEDUP_KEY)
                 .build();
     }
 
     private LoanLimitInquiry buildInquiryWithResult(PartnerCode partnerCode, String loReqtNo, String productCode) {
-        LoanLimitInquiry inquiry = buildInquiry();
+        LoanLimitInquiry inquiry = buildInProgressInquiry();
         LoanLimitResult result = LoanLimitResult.builder()
                 .partnerCode(partnerCode)
                 .build();
@@ -453,7 +463,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     @Test
     @DisplayName("applyResults - 일부 성공 시 Inquiry 상태 PARTIAL_SUCCESS")
     void applyResults_partialSuccess_setsInquiryStatusPartialSuccess() {
-        LoanLimitInquiry inquiry = buildInquiry();
+        LoanLimitInquiry inquiry = buildInProgressInquiry();
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.KAKAO_BANK).build());
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.TOSS_BANK).build());
         inquiry.addProductResult(LoanLimitProductResult.builder()
@@ -520,7 +530,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     @Test
     @DisplayName("applyResults - PARTIAL_SUCCESS도 LOAN_LIMIT_COMPLETED 이벤트 발행")
     void applyResults_partialSuccess_enqueueLoanLimitCompletedEvent() {
-        LoanLimitInquiry inquiry = buildInquiry();
+        LoanLimitInquiry inquiry = buildInProgressInquiry();
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.KAKAO_BANK).build());
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.TOSS_BANK).build());
         inquiry.addProductResult(LoanLimitProductResult.builder()
@@ -560,7 +570,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     @Test
     @DisplayName("applyResults - 전송 감사는 조회 1건당 audit_log 1행(전 파트너 묶음)을 직접 INSERT")
     void applyResults_writesSingleBatchedTransmissionAuditLog() {
-        LoanLimitInquiry inquiry = buildInquiry();
+        LoanLimitInquiry inquiry = buildInProgressInquiry();
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.KAKAO_BANK).build());
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.TOSS_BANK).build());
         inquiry.addProductResult(LoanLimitProductResult.builder()
@@ -633,7 +643,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     @Test
     @DisplayName("applyResults - 결과 상태와 전체 상품 상태를 담은 delta 이벤트를 발행한다")
     void applyResults_publishesReadModelDeltaWithStatusAndItems() {
-        LoanLimitInquiry inquiry = this.buildInquiry();
+        LoanLimitInquiry inquiry = this.buildInProgressInquiry();
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.KAKAO_BANK).build());
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.TOSS_BANK).build());
         inquiry.addProductResult(LoanLimitProductResult.builder().loReqtNo("LR_A").partnerCode(PartnerCode.KAKAO_BANK).productCode("P1").status(PartnerInquiryStatus.PENDING).build());
@@ -744,7 +754,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     @Test
     @DisplayName("applyResults - 일부 성공(PARTIAL_SUCCESS)이어도 dedupKey 유지")
     void applyResults_partialSuccess_keepsDedupKey() {
-        LoanLimitInquiry inquiry = buildInquiry();
+        LoanLimitInquiry inquiry = buildInProgressInquiry();
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.KAKAO_BANK).build());
         inquiry.addResult(LoanLimitResult.builder().partnerCode(PartnerCode.TOSS_BANK).build());
         inquiry.addProductResult(LoanLimitProductResult.builder()
@@ -781,7 +791,7 @@ class LoanLimitInquiryPersistenceServiceTest {
     @Test
     @DisplayName("applyResults - 상품 결과가 없는 금융사 응답이 있어도 NPE 없이 처리")
     void applyResults_partnerWithoutProductResults_doesNotThrow() {
-        LoanLimitInquiry inquiry = this.buildInquiry();
+        LoanLimitInquiry inquiry = this.buildInProgressInquiry();
         inquiry.addResult(LoanLimitResult.builder()
                         .loanLimitInquiry(inquiry)
                         .partnerCode(PartnerCode.LINE_BANK)

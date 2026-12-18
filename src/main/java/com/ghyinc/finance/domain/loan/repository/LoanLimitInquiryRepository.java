@@ -45,7 +45,7 @@ public interface LoanLimitInquiryRepository extends JpaRepository<LoanLimitInqui
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-           UPDATE LoanLimitInquiry t
+           UPDATE VERSIONED LoanLimitInquiry t
            SET t.status = :statusTo, t.updatedAt = :now
            WHERE t.inquiryNo = :inquiryNo AND t.status = :statusFrom
            """)
@@ -64,7 +64,7 @@ public interface LoanLimitInquiryRepository extends JpaRepository<LoanLimitInqui
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-           UPDATE LoanLimitInquiry t
+           UPDATE VERSIONED LoanLimitInquiry t
            SET t.status = com.ghyinc.finance.domain.loan.enums.InquiryStatus.FAILED,
                 t.dedupKey = null,
                 t.updatedAt = :now
@@ -104,7 +104,7 @@ public interface LoanLimitInquiryRepository extends JpaRepository<LoanLimitInqui
      */
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("""
-           UPDATE LoanLimitInquiry t
+           UPDATE VERSIONED LoanLimitInquiry t
            SET t.status = com.ghyinc.finance.domain.loan.enums.InquiryStatus.FAILED,
                 t.dedupKey = null,
                 t.updatedAt = :now
@@ -117,7 +117,7 @@ public interface LoanLimitInquiryRepository extends JpaRepository<LoanLimitInqui
 
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("""
-           UPDATE LoanLimitInquiry t
+           UPDATE VERSIONED LoanLimitInquiry t
            SET t.status = com.ghyinc.finance.domain.loan.enums.InquiryStatus.FAILED,
                 t.dedupKey = null,
                 t.updatedAt = :now
@@ -140,7 +140,7 @@ public interface LoanLimitInquiryRepository extends JpaRepository<LoanLimitInqui
 
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("""
-       UPDATE LoanLimitInquiry t
+       UPDATE VERSIONED LoanLimitInquiry t
        SET t.status = com.ghyinc.finance.domain.loan.enums.InquiryStatus.FAILED,
            t.dedupKey = null,
            t.updatedAt = :now

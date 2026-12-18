@@ -9,6 +9,7 @@ import com.ghyinc.finance.global.common.BaseTimeEntity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@DynamicUpdate
 @Table(
         uniqueConstraints = @UniqueConstraint(name = "uk_inquiry_dedup_key", columnNames = "dedup_key"),
         indexes = {
@@ -30,6 +32,9 @@ public class LoanLimitInquiry extends BaseTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    private Long version;
 
     @Column(nullable = false, unique = true)
     @Comment("업무 식별번호")
